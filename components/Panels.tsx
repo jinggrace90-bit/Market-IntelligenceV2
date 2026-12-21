@@ -4,7 +4,7 @@ import { AMBER, colorOf, DOWN, fmt, hhmm, inMin, pctStr, UP } from '@/lib/format
 import { instFromHit } from '@/lib/client';
 import { ALL_STATIC, GROUPS } from '@/lib/instruments';
 import type { SearchHit } from '@/lib/sources/yahoo-types';
-import type { EarningsEvent, EconEvent, Inst, NewsItem, Quote } from '@/lib/types';
+import type { AccountState, EarningsEvent, EconEvent, Inst, NewsItem, Quote } from '@/lib/types';
 import { Ago, useNow } from './hooks';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -332,23 +332,117 @@ export function NewsPanel({ news }: { news: NewsItem[] }) {
 }
 
 /* ------------------------------------------------------------------ Alerts */
-export interface AlertRule { sym: string; cond: 'above' | 'below'; val: number }
+export interface AlertRule {
+  id?: string; // present once saved on the server (signed-in users)
+  sym: string;
+  y?: string; // Yahoo symbol, needed so the server can price it
+  cond: 'above' | 'below';
+  val: number;
+  triggered_at?: string | null;
+  triggered_price?: number | null;
+  notified?: boolean | null;
+}
 
 interface AlertProps {
   inst: Inst;
   price: number | null;
   alerts: AlertRule[];
   priceOf: (id: string) => { price: number | null; dp: number };
-  onChange: (a: AlertRule[]) => void;
+  account: AccountState;
+  error: string | null;
+  onCreate: (r: AlertRule) => void;
+  onDelete: (r: AlertRule, idx: number) => void;
+  onRefreshAccount: () => void;
+  onSignOut: () => void;
 }
 
-export function AlertsPanel({ inst, price, alerts, priceOf, onChange }: AlertProps) {
+const SMALL = { fontSize: 12, lineHeight: 1.5, color: 'var(--muted)' } as const;
+const linkBtn = { height: 36, padding: '0 12px', borderRadius: 8, border: '1px solid var(--line4)', background: 'transparent', color: 'var(--fg)', fontSize: 13, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' } as const;
+
+function AccountBox({ account, onRefreshAccount, onSignOut }: Pick<AlertProps, 'account' | 'onRefreshAccount' | 'onSignOut'>) {
+  const [tgUrl, setTgUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const linked = !!account.user?.telegram;
+
+  // While the Telegram link is open, check every 3s whether the bot has seen it.
+  useEffect(() => {
+    if (!tgUrl || linked) return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') onRefreshAccount(); }, 3000);
+    const stop = setTimeout(() => setTgUrl(null), 15 * 60_000);
+    return () => { clearInterval(t); clearTimeout(stop); };
+  }, [tgUrl, linked, onRefreshAccount]);
+  useEffect(() => { if (linked) setTgUrl(null); }, [linked]);
+
+  const call = async (method: 'POST' | 'DELETE') => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch('/api/telegram/link', { method });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+      if (method === 'POST') setTgUrl(j.url); else onRefreshAccount();
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+
+  const box = { margin: '0 16px 4px', padding: 14, border: '1px solid var(--line2)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 10 } as const;
+
+  if (!account.loaded || !account.enabled) return null;
+  if (!account.user) {
+    return (
+      <div style={box}>
+        <div style={{ fontSize: 13, color: 'var(--soft)', lineHeight: 1.5 }}>Sign in to keep alerts on our server. They then keep running when this page is closed, and sync across your devices.</div>
+        <a href="/api/auth/google" className="btn" style={{ ...linkBtn, alignSelf: 'flex-start', background: 'var(--fg)', color: 'var(--bg)', fontWeight: 600 }}>Sign in with Google</a>
+      </div>
+    );
+  }
+  return (
+    <div style={box}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
+        <span style={{ fontSize: 13, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{account.user.email}</span>
+        <button onClick={onSignOut} className="btn" style={{ ...linkBtn, height: 32, flexShrink: 0 }}>Sign out</button>
+      </div>
+      {account.telegramEnabled ? (
+        linked ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 13, color: UP }}>Telegram connected</span>
+            <button onClick={() => call('DELETE')} disabled={busy} className="btn" style={{ ...linkBtn, height: 32 }}>Disconnect</button>
+          </div>
+        ) : tgUrl ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <a href={tgUrl} target="_blank" rel="noopener noreferrer" className="btn" style={{ ...linkBtn, alignSelf: 'flex-start', background: 'var(--fg)', color: 'var(--bg)', fontWeight: 600 }}>Open Telegram and press Start</a>
+            <span style={SMALL} role="status">Waiting for you to press Start in Telegram. This link works once and expires in 15 minutes.</span>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span style={SMALL}>Get a Telegram message when an alert triggers.</span>
+            <button onClick={() => call('POST')} disabled={busy} className="btn" style={{ ...linkBtn, alignSelf: 'flex-start' }}>Connect Telegram</button>
+          </div>
+        )
+      ) : <span style={SMALL}>Telegram notifications are not set up on this site yet. Triggered alerts still show here.</span>}
+      {err && <span role="alert" style={{ ...SMALL, color: AMBER }}>{err}</span>}
+    </div>
+  );
+}
+
+function stateOf(a: AlertRule, hit: boolean, user: boolean): { text: string; color: string } {
+  if (a.triggered_at) {
+    const when = new Date(a.triggered_at).toISOString().replace('T', ' ').slice(5, 16) + ' UTC';
+    const via = a.notified === true ? ' · Telegram sent' : a.notified === false ? ' · Telegram failed' : '';
+    return { text: `Triggered ${when}${a.triggered_price != null ? ` at ${a.triggered_price}` : ''}${via}`, color: AMBER };
+  }
+  if (!user && hit) return { text: 'Triggered', color: AMBER };
+  return { text: user ? 'Watching (checked every 5 min)' : 'Watching', color: 'var(--muted)' };
+}
+
+export function AlertsPanel({ inst, price, alerts, priceOf, account, error, onCreate, onDelete, onRefreshAccount, onSignOut }: AlertProps) {
   const [cond, setCond] = useState<'above' | 'below'>('above');
   const [val, setVal] = useState('');
   const dflt = price == null ? '' : fmt(price * (cond === 'above' ? 1.01 : 0.99), inst.dp).replace(/,/g, '');
+  const signedIn = !!account.user;
   return (
     <>
-      <form onSubmit={(e) => { e.preventDefault(); const v = parseFloat(val === '' ? dflt : val); if (!isFinite(v)) return; onChange([...alerts, { sym: inst.id, cond, val: v }]); setVal(''); }} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16 }}>
+      <div style={{ paddingTop: 16 }}><AccountBox account={account} onRefreshAccount={onRefreshAccount} onSignOut={onSignOut} /></div>
+      <form onSubmit={(e) => { e.preventDefault(); const v = parseFloat(val === '' ? dflt : val); if (!isFinite(v)) return; onCreate({ sym: inst.id, y: inst.y, cond, val: v }); setVal(''); }} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16 }}>
         <div style={{ fontSize: 13, color: 'var(--soft)' }}>Alert me when <strong style={{ color: 'var(--fg)' }}>{inst.id}</strong> is</div>
         <div role="group" aria-label="Condition" style={{ display: 'flex', gap: 6 }}>
           {(['above', 'below'] as const).map((c) => (
@@ -361,20 +455,22 @@ export function AlertsPanel({ inst, price, alerts, priceOf, onChange }: AlertPro
         <label htmlFor="mi-alert-val" style={{ fontSize: 12, color: 'var(--muted)' }}>Price ({inst.id} now {price == null ? '—' : fmt(price, inst.dp)})</label>
         <input id="mi-alert-val" type="number" step="any" value={val === '' ? dflt : val} onChange={(e) => setVal(e.target.value)} className="num" style={{ height: 40, padding: '0 12px', background: 'var(--bg)', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 15 }} />
         <button type="submit" className="btn" style={{ height: 44, borderRadius: 8, border: 'none', background: 'var(--fg)', color: 'var(--bg)', fontSize: 14, fontWeight: 600 }}>Create alert</button>
+        {error && <span role="alert" style={{ ...SMALL, color: AMBER }}>{error}</span>}
       </form>
       <div style={{ flexGrow: 1, overflowY: 'auto', borderTop: '1px solid var(--line)' }}>
-        {alerts.length === 0 && <p style={{ margin: 0, padding: '20px 16px', fontSize: 13, lineHeight: 1.5, color: 'var(--soft)' }}>No alerts yet. Alerts are saved in this browser only (no account) and are checked while this page is open. They don’t sync to other devices and there is no email or push.</p>}
+        {alerts.length === 0 && <p style={{ margin: 0, padding: '20px 16px', fontSize: 13, lineHeight: 1.5, color: 'var(--soft)' }}>No alerts yet.{signedIn ? ' Each alert fires once, then stays here as a record until you delete it.' : ' Without an account, alerts are saved in this browser only and are checked while this page is open. They don’t sync and nothing is sent.'}</p>}
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {alerts.map((a, idx) => {
             const { price: p, dp } = priceOf(a.sym);
             const hit = p != null && (a.cond === 'above' ? p >= a.val : p <= a.val);
+            const st = stateOf(a, hit, signedIn);
             return (
-              <li key={idx} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 8px 12px 16px', borderBottom: '1px solid #1d2126' }}>
+              <li key={a.id ?? idx} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 8px 12px 16px', borderBottom: '1px solid #1d2126' }}>
                 <span style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span className="num" style={{ fontSize: 14 }}>{a.sym} {a.cond === 'above' ? '≥' : '≤'} {fmt(a.val, dp)}</span>
-                  <span style={{ fontSize: 12, color: hit ? AMBER : 'var(--muted)' }}>{hit ? 'Triggered' : 'Watching'} · now {p == null ? '—' : fmt(p, dp)}</span>
+                  <span style={{ fontSize: 12, color: st.color }}>{st.text}{!a.triggered_at && <> · now {p == null ? '—' : fmt(p, dp)}</>}</span>
                 </span>
-                <button onClick={() => onChange(alerts.filter((_, j) => j !== idx))} aria-label={`Delete alert ${a.sym}`} className="btn" style={{ width: 36, height: 36, border: 'none', background: 'none', borderRadius: 6, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{xIcon}</button>
+                <button onClick={() => onDelete(a, idx)} aria-label={`Delete alert ${a.sym}`} className="btn" style={{ width: 36, height: 36, border: 'none', background: 'none', borderRadius: 6, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{xIcon}</button>
               </li>
             );
           })}

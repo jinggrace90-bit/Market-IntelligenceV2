@@ -158,7 +158,9 @@ create table earnings_events (
 );
 ```
 
-Watchlist 的"搜索后添加"：v1 存在浏览器的 `localStorage` 里，因为是单用户、不需要登录。默认 15 个品种写死在代码常量中。
+Watchlist 的"搜索后添加"：v1 存在浏览器的 `localStorage` 里。默认 15 个品种写死在代码常量中。
+
+账户与提醒（2026-12-21 新增，见 §9）：`app_users`、`alerts` 两张表，定义在 `supabase/accounts.sql`。
 
 ## 5. API 路由
 
@@ -208,8 +210,8 @@ Watchlist 的"搜索后添加"：v1 存在浏览器的 `localStorage` 里，因�
 ## 8. 以后再做（现在不做）
 
 - AllTick 付费版 + 常驻 WebSocket（需要付费主机）
-- 用户登录，以及跨设备同步 Watchlist
-- 价格提醒的实际推送
+- 跨设备同步 Watchlist（登录已做，Watchlist 仍在浏览器本地）
+- 价格提醒的其他渠道（邮件、Web Push）
 
 ## 9. 实现与本文的差异（2026-10-08，首版实现时记录）
 
@@ -228,4 +230,10 @@ Watchlist 的"搜索后添加"：v1 存在浏览器的 `localStorage` 里，因�
 - 尚未实现：基本面（个股）。
 - **AI 分析改为用户主动触发**（2026-10-08）：定时任务只抓 RSS，不再自动调用 Groq。新闻展开后点 “Analyze with AI” 才调用 `/api/analyze`，结果存库、每条只分析一次、所有访客共享；已有结果直接读库不再调用 Groq。接口限流从数据库的 `analyzed_at` 计数（每分钟 8、每天 300），超限返回 429。CLAUDE.md 规则 2、8 已同步修改。
 - **图表类型切换**（2026-10-08）：取代 “Data table” 按钮，提供 折线 / 面积 / K 线 三种，选择存在浏览器 `mi.chartType.v1`。K 线需要开高低收，`/api/chart` 的 `points` 改为 `[ts, close, open, high, low]`，`candles` 表也一并保存 o/h/l；备份数据（如 Eulerpool 日线）只有收盘价，此时 K 线自动退回折线并提示。键盘左右键读数仍保留（屏幕阅读器可用）。
-- **Price alerts** 维持浏览器本地保存（无账号），面板里已写明不跨设备、不发邮件。
+- **账户登入 + Telegram 价格提醒**（2026-12-21）：
+  - 登录是 **Google OAuth，由我们自己的服务端路由完成**（`/api/auth/google` → Google → `/api/auth/callback`），不用 Supabase Auth，因此不需要 `NEXT_PUBLIC_` 的 anon key（规则 4）。会话是 HMAC 签名的 httpOnly cookie（`mi_session`，30 天，只存用户 id），密钥 `SESSION_SECRET`。写接口另校验 `Origin`。未配置 `GOOGLE_CLIENT_ID/SECRET` + `SESSION_SECRET` 时，页面没有登录按钮，行为与之前完全一致。
+  - 登录时对 Google 令牌接口的调用（`lib/sources/google.ts`，5 秒超时，失败返回 `null`）是规则 2 的第二个例外；它只发生在用户点“Sign in”之后。页面本身仍是 ISR，不读 cookie。
+  - 提醒：登录后存在 `alerts` 表（每人最多 20 条同时监视；每条只触发一次，触发后留作记录）。未登录仍用浏览器本地存储（页面开着才检查），首次登录时自动导入本地提醒。
+  - 检查放在已有的 `/api/cron/quotes`（每 5 分钟）里，复用它刚取到的 Yahoo 报价；用户自己加的品种（不在固定 29 个里）额外批量取一次。因此**通知最多晚 5 分钟**，期货/外汇报价本身还有约 10 分钟延迟，消息里已写明。检查失败不会让报价刷新失败（`alerts` 字段单独报告）。触发时先用 `triggered_at is null` 条件原子“认领”，再发送，所以重叠运行不会发两条。
+  - 通知渠道是 **Telegram 机器人**（免费，无需域名）。绑定：面板里点 Connect Telegram → 得到一次性 `t.me/<bot>?start=<token>`（15 分钟有效，库里只存 sha256）→ 用户点 Start → Telegram 调用 `/api/telegram/webhook`（校验 `X-Telegram-Bot-Api-Secret-Token`）→ 绑定 chat id。发送在 `lib/sources/telegram.ts`，只由定时任务和 webhook 回复使用，不在页面渲染路径上。
+  - 发送失败时提醒仍标记为已触发，`notified=false`，面板显示 “Telegram failed”；**不会自动重试**。
