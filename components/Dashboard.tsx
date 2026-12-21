@@ -6,7 +6,7 @@ import type { SearchHit } from '@/lib/sources/yahoo-types';
 import { AMBER, colorOf, DOWN, fmt, pctStr, signed, UP, ago } from '@/lib/format';
 import { ALL_STATIC, BASE, CORE_SYMBOLS, TAPE, US_INDEX } from '@/lib/instruments';
 import { RANGES, type RangeId } from '@/lib/ranges';
-import type { ChartResponse, InitialData, Inst, Quote, QuoteResponse } from '@/lib/types';
+import type { AccountState, ChartResponse, InitialData, Inst, Quote, QuoteResponse } from '@/lib/types';
 import Chart, { type ChartState } from './Chart';
 import { Ago, useNow } from './hooks';
 import Palette, { PANELS, type PanelId } from './Palette';
@@ -36,7 +36,10 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   const [vw, setVw] = useState(1440);
   const [added, setAdded] = useState<Inst[]>([]);
   const [viewed, setViewed] = useState<Inst[]>([]); // charted from a list (e.g. earnings) but not saved to the watchlist
-  const [alerts, setAlerts] = useState<AlertRule[]>([]);
+  const [alerts, setAlerts] = useState<AlertRule[]>([]); // this browser's own alerts (signed out)
+  const [account, setAccount] = useState<AccountState>({ loaded: false, enabled: false, telegramEnabled: false, user: null });
+  const [serverAlerts, setServerAlerts] = useState<AlertRule[]>([]); // signed in: alerts kept on the server
+  const [alertError, setAlertError] = useState<string | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [mac, setMac] = useState(false);
@@ -62,12 +65,59 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     setPanelWs(lsGet<Record<string, number>>(LS_PW, {}));
     setAlerts(lsGet<AlertRule[]>(LS_ALERTS, []));
     setMac(/Mac|iPhone|iPad/.test(navigator.platform + navigator.userAgent));
+    const login = new URLSearchParams(window.location.search).get('login'); // set by /api/auth/callback
+    if (login) {
+      window.history.replaceState(null, '', window.location.pathname);
+      if (login === 'failed') { setAlertError('Sign-in did not complete. Please try again.'); setPanel('alerts'); }
+    }
     const onResize = () => setVw(window.innerWidth);
     onResize();
     window.addEventListener('resize', onResize);
     rootRef.current?.focus({ preventScroll: true });
     return () => window.removeEventListener('resize', onResize);
   }, []);
+
+  /* ---------- account: who is signed in (reads our own cookie + database, not a third party) ---------- */
+  const refreshAccount = useCallback(async () => {
+    try {
+      const r = await fetch('/api/auth/me', { cache: 'no-store' });
+      if (!r.ok) throw new Error(String(r.status));
+      const j = await r.json();
+      setAccount({ loaded: true, enabled: !!j.enabled, telegramEnabled: !!j.telegramEnabled, user: j.user ?? null });
+    } catch {
+      setAccount((a) => ({ ...a, loaded: true }));
+    }
+  }, []);
+  useEffect(() => { refreshAccount(); }, [refreshAccount]);
+
+  const loadServerAlerts = useCallback(async () => {
+    try {
+      const r = await fetch('/api/alerts', { cache: 'no-store' });
+      if (r.status === 401) { setAccount((a) => ({ ...a, user: null })); return; }
+      if (!r.ok) throw new Error(String(r.status));
+      setServerAlerts((await r.json()).alerts);
+    } catch { /* keep what we have; the next tick retries */ }
+  }, []);
+  const signedIn = !!account.user;
+  useEffect(() => {
+    if (!signedIn) { setServerAlerts([]); return; }
+    let cancelled = false;
+    (async () => {
+      // First sign-in on this browser: move its local alerts to the account, once.
+      const local = lsGet<AlertRule[]>(LS_ALERTS, []).filter((a) => a.y || ALL_STATIC.some((x) => x.id === a.sym));
+      if (local.length) {
+        for (const a of local.slice(0, 20)) {
+          const y = a.y ?? ALL_STATIC.find((x) => x.id === a.sym)?.y;
+          if (!y) continue;
+          await fetch('/api/alerts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sym: a.sym, y, cond: a.cond, val: a.val }) }).catch(() => null);
+        }
+        lsSet(LS_ALERTS, []); setAlerts([]);
+      }
+      if (!cancelled) await loadServerAlerts();
+    })();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') loadServerAlerts(); }, 60000);
+    return () => { cancelled = true; clearInterval(t); };
+  }, [signedIn, loadServerAlerts]);
 
   const allInsts = useMemo(() => {
     const extra = [...added, ...viewed];
@@ -185,7 +235,32 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     setAdded(next); lsSet(LS_WATCH, next);
     if (sym === id) setSym('US10Y');
   };
-  const changeAlerts = (a: AlertRule[]) => { setAlerts(a); lsSet(LS_ALERTS, a); };
+  const shownAlerts = signedIn ? serverAlerts : alerts;
+  const createAlert = async (r: AlertRule) => {
+    setAlertError(null);
+    if (!signedIn) { const next = [...alerts, r]; setAlerts(next); lsSet(LS_ALERTS, next); return; }
+    try {
+      const res = await fetch('/api/alerts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sym: r.sym, y: r.y, cond: r.cond, val: r.val }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || 'Could not save the alert.');
+      setServerAlerts((p) => [...p, j.alert]);
+    } catch (e) { setAlertError((e as Error).message); }
+  };
+  const deleteAlert = async (r: AlertRule, idx: number) => {
+    setAlertError(null);
+    if (!signedIn || !r.id) { const next = alerts.filter((_, j) => j !== idx); setAlerts(next); lsSet(LS_ALERTS, next); return; }
+    const before = serverAlerts;
+    setServerAlerts(before.filter((x) => x.id !== r.id));
+    try {
+      const res = await fetch('/api/alerts?id=' + encodeURIComponent(r.id), { method: 'DELETE' });
+      if (!res.ok) throw new Error();
+    } catch { setServerAlerts(before); setAlertError('Could not delete the alert.'); }
+  };
+  const signOut = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
+    setAccount((a) => ({ ...a, user: null })); setServerAlerts([]);
+    refreshAccount();
+  };
 
   const panelMax = Math.max(PW_MIN, Math.min(760, vw - 56 - 480));
   const pw = Math.max(PW_MIN, Math.min(panelMax, (panel && panelWs[panel]) || PW_DEFAULT));
@@ -274,7 +349,9 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   const pS = price == null ? '' : fmt(price, inst.dp), dot = pS.indexOf('.');
   const isRate = inst.group === 'Rates';
   const chgStr = quote ? (isRate ? signed(quote.change * 100, 1) + 'bp' : signed(quote.change, inst.dp)) : '';
-  const triggered = alerts.some((a) => { const p = quotes[a.sym]?.price; return p != null && (a.cond === 'above' ? p >= a.val : p <= a.val); });
+  const triggered = signedIn
+    ? serverAlerts.some((a) => a.triggered_at && now - Date.parse(a.triggered_at) < 86400000) // fired on the server in the last 24h
+    : alerts.some((a) => { const p = quotes[a.sym]?.price; return p != null && (a.cond === 'above' ? p >= a.val : p <= a.val); });
   const viewSyms = useMemo(() => allInsts, [allInsts]);
 
   const card = { display: 'flex', flexDirection: 'column', gap: 4 } as const;
@@ -295,6 +372,13 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
             {!compact && <kbd className="num" style={{ fontSize: 12, color: 'var(--soft)', border: '1px solid var(--line4)', borderRadius: 4, padding: '1px 6px' }}>{mac ? '⌘K' : 'Ctrl K'}</kbd>}
           </button>
           <div style={{ flexGrow: 1 }} />
+          {account.loaded && account.enabled && (account.user
+            ? <button onClick={() => setPanel('alerts')} className="btn" title={`Signed in as ${account.user.email}`} aria-label={`Signed in as ${account.user.email}. Open alerts and account.`}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px', border: '1px solid var(--line2)', borderRadius: 8, background: 'transparent', color: 'var(--fg)', fontSize: 13, whiteSpace: 'nowrap', maxWidth: compact ? 44 : 220 }}>
+                <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 10, background: 'var(--line3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{account.user.email[0].toUpperCase()}</span>
+                {!compact && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{account.user.email}</span>}
+              </button>
+            : <a href="/api/auth/google" className="btn" style={{ display: 'flex', alignItems: 'center', height: 40, padding: '0 14px', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 13, fontWeight: 500, textDecoration: 'none', whiteSpace: 'nowrap' }}>Sign in</a>)}
           <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px', border: '1px solid var(--line2)', borderRadius: 8, fontSize: 13, whiteSpace: 'nowrap' }}>
             <span className={feedView.dot ? 'mi-live-dot' : ''} style={{ width: 8, height: 8, borderRadius: 4, background: feedView.color }} />
             {!compact && <span style={{ fontWeight: 500, color: feedView.color }}>{feedView.label}</span>}
@@ -458,7 +542,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
             {panel === 'cal' && <CalendarPanel events={initial.events} />}
             {panel === 'earn' && <EarningsPanel earnings={initial.earnings} myIds={new Set(list.map((x) => x.id))} currentId={inst.id} onPick={viewSymbol} />}
             {panel === 'news' && <NewsPanel news={initial.news} />}
-            {panel === 'alerts' && <AlertsPanel inst={inst} price={price} alerts={alerts} priceOf={(id) => ({ price: quotes[id]?.price ?? null, dp: allInsts.find((x) => x.id === id)?.dp ?? 2 })} onChange={changeAlerts} />}
+            {panel === 'alerts' && <AlertsPanel inst={inst} price={price} alerts={shownAlerts} priceOf={(id) => ({ price: quotes[id]?.price ?? null, dp: allInsts.find((x) => x.id === id)?.dp ?? 2 })} account={account} error={alertError} onCreate={createAlert} onDelete={deleteAlert} onRefreshAccount={refreshAccount} onSignOut={signOut} />}
           </aside>
         </>
       )}

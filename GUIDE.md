@@ -195,7 +195,34 @@ from cron.job_run_details order by start_time desc limit 10;
 
 ---
 
-## 8. 验收清单
+## 8. 账户登入与 Telegram 价格提醒（可选，全部免费）
+
+不配置这一节，网站照常运行，只是没有“Sign in”按钮，提醒仍只存在浏览器里。
+
+### 8.1 Google 登录
+1. 打开 [Google Cloud Console](https://console.cloud.google.com/)，新建（或选一个）项目 → **APIs & Services → OAuth consent screen**：User type 选 External，填应用名和你的邮箱，保存。Publishing status 留在 **Testing** 即可（个人使用），并在 *Test users* 里加上你自己的 Gmail。
+2. **Credentials → Create credentials → OAuth client ID** → Application type 选 **Web application**。
+3. **Authorized redirect URIs** 添加：`https://你的域名/api/auth/callback`（本机试用再加一条 `http://localhost:3000/api/auth/callback`）。
+4. 创建后复制 Client ID 和 Client secret。
+5. 在 Vercel → Settings → Environment Variables 添加：`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`SESSION_SECRET`（终端运行 `openssl rand -hex 32` 生成）。**都不要加 `NEXT_PUBLIC_` 前缀。**
+6. Supabase → SQL Editor 运行 [supabase/accounts.sql](supabase/accounts.sql)（建 `app_users`、`alerts` 两张表）。
+7. 重新部署（Redeploy）。
+
+> Testing 状态下只有你加进 Test users 的账号能登录；以后想让朋友登录，需要把 Publishing status 改成 In production（只请求 email，不需要 Google 审核）。
+
+### 8.2 Telegram 机器人
+1. 在 Telegram 里找 **@BotFather** → `/newbot` → 按提示起名，得到 **token** 和 **用户名**（形如 `my_mi_bot`）。
+2. 在 Vercel 添加：`TELEGRAM_BOT_TOKEN`（token）、`TELEGRAM_BOT_USERNAME`（用户名，不带 @）、`TELEGRAM_WEBHOOK_SECRET`（自己编一串 A-Z a-z 0-9 _ - 组成的随机字符），然后 Redeploy。
+3. 本机 `.env.local` 里也填上同样的 `TELEGRAM_BOT_TOKEN` 和 `TELEGRAM_WEBHOOK_SECRET`，运行一次：
+   ```bash
+   node scripts/telegram-webhook.mjs https://你的域名
+   ```
+   输出 `"ok": true` 即成功。`node scripts/telegram-webhook.mjs --info` 可查看 Telegram 当前登记的地址。
+4. 打开网站 → Alerts 面板 → Sign in with Google → **Connect Telegram** → 在 Telegram 里点 Start。
+
+提醒由已有的 `mi-quotes` 定时任务（每 5 分钟）检查，所以通知最多晚 5 分钟；每条提醒只触发一次。
+
+## 9. 验收清单
 
 - [ ] 打开线上网址，有价格、图表、情绪。
 - [ ] 新闻面板有标题；展开一条点 “Analyze with AI”，几秒后出现 Bullish/Bearish 标签和解读。
@@ -208,7 +235,7 @@ from cron.job_run_details order by start_time desc limit 10;
 
 ---
 
-## 9. 常见问题
+## 10. 常见问题
 
 | 现象 | 原因 / 解决 |
 |---|---|

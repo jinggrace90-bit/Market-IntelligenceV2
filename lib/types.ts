@@ -102,3 +102,11 @@ export interface InitialData {
   events: EconEvent[];
   earnings: EarningsEvent[];
 }
+
+/** What /api/auth/me tells the browser about the current visitor. */
+export interface AccountState {
+  loaded: boolean;
+  enabled: boolean; // sign-in is configured on this deployment
+  telegramEnabled: boolean;
+  user: { email: string; telegram: boolean } | null;
+}

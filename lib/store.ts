@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { EconEvent, NewsItem, Quote, SentimentRow } from './types';
@@ -12,6 +13,12 @@ import type { EconEvent, NewsItem, Quote, SentimentRow } from './types';
 export type QuoteRow = Quote & { symbol: string; yahoo_symbol: string };
 export interface AiFields { ai_tone: string; ai_impact: string; ai_summary: string; tickers: string[] }
 export interface CandleRow { ts: number; c: number; o?: number; h?: number; l?: number; source?: string }
+export interface UserRow { id: string; email: string; telegram_chat_id: number | null }
+interface UserFull extends UserRow { google_sub: string; tg_link_hash: string | null; tg_link_exp: string | null }
+export interface AlertRow {
+  id: string; user_id: string; sym: string; y: string; cond: 'above' | 'below'; val: number; created_at: string;
+  triggered_at: string | null; triggered_price: number | null; triggered_asof: string | null; notified: boolean | null;
+}
 export interface EarningsRowDb { symbol: string; report_date: string; eps_est: number | null; rev_est: number | null; source: string }
 
 let sb: SupabaseClient | null | undefined;
@@ -45,6 +52,8 @@ interface FileDb {
   events: Record<string, EconEvent>;
   candles: Record<string, CandleRow[]>;
   earnings?: Record<string, EarningsRowDb>;
+  users?: Record<string, UserFull>;
+  alerts?: Record<string, AlertRow>;
   seq: number;
 }
 const FILE = path.join(process.cwd(), '.data', 'store.json');
@@ -276,4 +285,167 @@ export async function getEarnings(fromDate: string, toDate: string): Promise<Ear
     }));
   }
   return Object.values(readFile().earnings ?? {}).filter((r) => r.report_date >= fromDate && r.report_date <= toDate);
+}
+
+// ---------- accounts (Google login) ----------
+function userOf(r: UserFull | Record<string, unknown>): UserRow {
+  const u = r as UserFull;
+  return { id: u.id, email: u.email, telegram_chat_id: u.telegram_chat_id == null ? null : Number(u.telegram_chat_id) };
+}
+
+export async function upsertUser(sub: string, email: string): Promise<UserRow> {
+  const db = supabase();
+  if (db) {
+    const { data } = must(await db.from('app_users').upsert({ google_sub: sub, email }, { onConflict: 'google_sub' }).select('id,email,telegram_chat_id').single(), 'user upsert');
+    return userOf(data!);
+  }
+  const f = readFile();
+  f.users = f.users ?? {};
+  let u = Object.values(f.users).find((x) => x.google_sub === sub);
+  if (u) u.email = email;
+  else {
+    u = { id: randomUUID(), google_sub: sub, email, telegram_chat_id: null, tg_link_hash: null, tg_link_exp: null };
+    f.users[u.id] = u;
+  }
+  writeFile(f);
+  return userOf(u);
+}
+
+export async function getUser(id: string): Promise<UserRow | null> {
+  const db = supabase();
+  if (db) {
+    const { data } = must(await db.from('app_users').select('id,email,telegram_chat_id').eq('id', id).maybeSingle(), 'user read');
+    return data ? userOf(data) : null;
+  }
+  const u = readFile().users?.[id];
+  return u ? userOf(u) : null;
+}
+
+/** Remember the hash of a one-time Telegram link token (replaces any earlier one). */
+export async function setTelegramLink(userId: string, hash: string, expIso: string): Promise<void> {
+  const db = supabase();
+  if (db) {
+    must(await db.from('app_users').update({ tg_link_hash: hash, tg_link_exp: expIso }).eq('id', userId), 'telegram link save');
+    return;
+  }
+  const f = readFile();
+  const u = f.users?.[userId];
+  if (u) { u.tg_link_hash = hash; u.tg_link_exp = expIso; }
+  writeFile(f);
+}
+
+/** Bind a Telegram chat to whoever owns this (unexpired) link token. The token is single-use. Returns the user, or null. */
+export async function consumeTelegramLink(hash: string, chatId: number): Promise<UserRow | null> {
+  const nowIso = new Date().toISOString();
+  const db = supabase();
+  if (db) {
+    const { data } = must(await db.from('app_users')
+      .update({ telegram_chat_id: chatId, tg_link_hash: null, tg_link_exp: null })
+      .eq('tg_link_hash', hash).gt('tg_link_exp', nowIso).select('id,email,telegram_chat_id'), 'telegram link consume');
+    return data?.[0] ? userOf(data[0]) : null;
+  }
+  const f = readFile();
+  const u = Object.values(f.users ?? {}).find((x) => x.tg_link_hash === hash && x.tg_link_exp && x.tg_link_exp > nowIso);
+  if (!u) return null;
+  u.telegram_chat_id = chatId; u.tg_link_hash = null; u.tg_link_exp = null;
+  writeFile(f);
+  return userOf(u);
+}
+
+export async function clearTelegram(userId: string): Promise<void> {
+  const db = supabase();
+  if (db) {
+    must(await db.from('app_users').update({ telegram_chat_id: null, tg_link_hash: null, tg_link_exp: null }).eq('id', userId), 'telegram unlink');
+    return;
+  }
+  const f = readFile();
+  const u = f.users?.[userId];
+  if (u) { u.telegram_chat_id = null; u.tg_link_hash = null; u.tg_link_exp = null; }
+  writeFile(f);
+}
+
+// ---------- alerts ----------
+const ALERT_COLS = 'id,user_id,sym,y,cond,val,created_at,triggered_at,triggered_price,triggered_asof,notified';
+function alertOf(r: Record<string, unknown>): AlertRow {
+  const a = r as unknown as AlertRow;
+  return { ...a, val: Number(a.val), triggered_price: a.triggered_price == null ? null : Number(a.triggered_price) };
+}
+
+export async function listAlerts(userId: string): Promise<AlertRow[]> {
+  const db = supabase();
+  if (db) {
+    const { data } = must(await db.from('alerts').select(ALERT_COLS).eq('user_id', userId).order('created_at'), 'alerts read');
+    return (data ?? []).map(alertOf);
+  }
+  return Object.values(readFile().alerts ?? {}).filter((a) => a.user_id === userId).sort((a, b) => a.created_at.localeCompare(b.created_at));
+}
+
+export async function addAlert(userId: string, a: { sym: string; y: string; cond: 'above' | 'below'; val: number }): Promise<AlertRow> {
+  const db = supabase();
+  if (db) {
+    const { data } = must(await db.from('alerts').insert({ user_id: userId, ...a }).select(ALERT_COLS).single(), 'alert insert');
+    return alertOf(data!);
+  }
+  const f = readFile();
+  f.alerts = f.alerts ?? {};
+  const row: AlertRow = { id: randomUUID(), user_id: userId, ...a, created_at: new Date().toISOString(), triggered_at: null, triggered_price: null, triggered_asof: null, notified: null };
+  f.alerts[row.id] = row;
+  writeFile(f);
+  return row;
+}
+
+export async function deleteAlert(userId: string, id: string): Promise<void> {
+  const db = supabase();
+  if (db) {
+    must(await db.from('alerts').delete().eq('id', id).eq('user_id', userId), 'alert delete');
+    return;
+  }
+  const f = readFile();
+  if (f.alerts?.[id]?.user_id === userId) delete f.alerts[id];
+  writeFile(f);
+}
+
+/** Alerts still watching, each with the Telegram chat of its owner (null if none linked). */
+export async function listActiveAlerts(): Promise<(AlertRow & { chat_id: number | null })[]> {
+  const db = supabase();
+  if (db) {
+    const { data } = must(await db.from('alerts').select(ALERT_COLS).is('triggered_at', null).limit(2000), 'active alerts read');
+    const rows = (data ?? []).map(alertOf);
+    const ids = [...new Set(rows.map((r) => r.user_id))];
+    const chats = new Map<string, number | null>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const u = must(await db.from('app_users').select('id,telegram_chat_id').in('id', ids.slice(i, i + 200)), 'alert owners read').data ?? [];
+      for (const x of u) chats.set(x.id, x.telegram_chat_id == null ? null : Number(x.telegram_chat_id));
+    }
+    return rows.map((r) => ({ ...r, chat_id: chats.get(r.user_id) ?? null }));
+  }
+  const f = readFile();
+  return Object.values(f.alerts ?? {}).filter((a) => !a.triggered_at).map((a) => ({ ...a, chat_id: f.users?.[a.user_id]?.telegram_chat_id ?? null }));
+}
+
+/** Atomically mark an alert as fired. Returns false if another run already did, so nobody gets two messages. */
+export async function claimAlert(id: string, price: number, asOf: string): Promise<boolean> {
+  const patch = { triggered_at: new Date().toISOString(), triggered_price: price, triggered_asof: asOf };
+  const db = supabase();
+  if (db) {
+    const { data } = must(await db.from('alerts').update(patch).eq('id', id).is('triggered_at', null).select('id'), 'alert claim');
+    return (data?.length ?? 0) > 0;
+  }
+  const f = readFile();
+  const a = f.alerts?.[id];
+  if (!a || a.triggered_at) return false;
+  Object.assign(a, patch);
+  writeFile(f);
+  return true;
+}
+
+export async function setAlertNotified(id: string, ok: boolean): Promise<void> {
+  const db = supabase();
+  if (db) {
+    must(await db.from('alerts').update({ notified: ok }).eq('id', id), 'alert notified');
+    return;
+  }
+  const f = readFile();
+  if (f.alerts?.[id]) f.alerts[id].notified = ok;
+  writeFile(f);
 }
