@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fmt, pctStr, signed } from '@/lib/format';
+import { fmt, pctStr, signed, when } from '@/lib/format';
 import { displaySymbol } from '@/lib/instruments';
 import { bp, commonWindow, dayKey, eventsIn, movesAfter, NOTES_KEY, readNotes, updateNotes, type Note, type Verdict } from '@/lib/learn';
 import type { RangeId } from '@/lib/ranges';
@@ -17,7 +17,6 @@ const field = { width: '100%', minHeight: 40, padding: '9px 12px', background: '
 const button = { minHeight: 40, padding: '0 14px', borderRadius: 8, border: '1px solid var(--line4)', background: 'transparent', color: 'var(--fg)', fontSize: 13 } as const;
 const primary = { ...button, border: 'none', background: 'var(--fg)', color: 'var(--bg)', fontWeight: 600 } as const;
 
-const when = (ts: number | string) => new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 const arrow = (v: number) => (v > 1e-6 ? '↑' : v < -1e-6 ? '↓' : '→');
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return localDay(d); };

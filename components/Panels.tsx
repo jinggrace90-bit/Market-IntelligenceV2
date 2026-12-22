@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { AMBER, colorOf, DOWN, fmt, hhmm, inMin, pctStr, UP } from '@/lib/format';
+import { AMBER, colorOf, dirMark, DOWN, fmt, hhmm, inMin, pctStr, UP } from '@/lib/format';
 import { useSymbolSearch } from './useSymbolSearch';
 import { displaySymbol, GROUPS } from '@/lib/instruments';
+import { matchMacro, matchSymbol } from '@/lib/newsMatch';
 import type { AccountState, EarningsEvent, EconEvent, Inst, NewsItem, Quote } from '@/lib/types';
 import { Ago, useNow } from './hooks';
 
@@ -69,13 +70,13 @@ export function WatchlistPanel({ list, addedIds, quotes, currentId, onPick, onAd
                       return (
                         <li key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                           <button onClick={() => onPick(x)} aria-current={sel} className="btn"
-                            style={{ flexGrow: 1, minWidth: 0, height: 44, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 92px 72px', gap: 8, alignItems: 'center', padding: '0 12px', background: sel ? 'var(--line)' : 'transparent', border: 'none', borderRadius: 8, color: 'var(--fg)', textAlign: 'left' }}>
+                            style={{ flexGrow: 1, minWidth: 0, height: 44, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 88px 84px', gap: 8, alignItems: 'center', padding: '0 12px', background: sel ? 'var(--line)' : 'transparent', border: 'none', borderRadius: 8, color: 'var(--fg)', textAlign: 'left' }}>
                             <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                               <span style={{ fontSize: 13, fontWeight: 500 }}>{displaySymbol(x.id)}</span>
                               <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.name}</span>
                             </span>
                             <span className="num" style={{ fontSize: 13, textAlign: 'right' }}>{q ? fmt(q.price, x.dp) : '—'}</span>
-                            <span className="num" style={{ fontSize: 13, textAlign: 'right', color: q ? colorOf(q.change) : 'var(--muted)' }}>{q ? pctStr(q.changePct) : '—'}</span>
+                            <span className="num" style={{ fontSize: 13, textAlign: 'right', color: q ? colorOf(q.change) : 'var(--muted)' }}>{q ? `${dirMark(q.change)} ${pctStr(q.changePct)}` : '—'}</span>
                           </button>
                           {addedIds.has(x.id) && (
                             <button onClick={() => onRemove(x.id)} aria-label={`Remove ${displaySymbol(x.id)} from watchlist`} className="btn" style={{ width: 36, height: 36, flexShrink: 0, border: 'none', background: 'none', borderRadius: 6, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{xIcon}</button>
@@ -157,7 +158,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
       </div>
       <div role="table" aria-label={`Economic events, ${DOW[selDay]}`} style={{ flexGrow: 1, overflowY: 'auto', fontSize: 13 }}>
         <div role="rowgroup" style={{ position: 'sticky', top: 0, background: 'var(--raised)' }}>
-          <div role="row" className="mi-evhead" style={{ display: 'grid', gridTemplateColumns: '48px minmax(0,1fr) 58px 58px 58px', gap: 8, padding: '8px 16px', fontSize: 12, color: 'var(--soft)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
+          <div role="row" className="mi-evhead" style={{ display: 'grid', gridTemplateColumns: '64px minmax(0,1fr) 58px 58px 58px', gap: 8, padding: '8px 16px', fontSize: 12, color: 'var(--soft)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
             <span role="columnheader">Time</span><span role="columnheader">Event</span>
             <span role="columnheader" style={{ textAlign: 'right' }}>Actual</span><span role="columnheader" style={{ textAlign: 'right' }}>Fcst</span><span role="columnheader" style={{ textAlign: 'right' }}>Prior</span>
           </div>
@@ -174,11 +175,11 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
             }
             const e = r.e, t = new Date(e.ts), tMin = t.getHours() * 60 + t.getMinutes();
             const past = t.getTime() <= now, diff = Math.round((t.getTime() - now) / 60000), soon = !past && diff <= 180;
-            const act = e.actual || (past ? '—' : soon ? (diff < 60 ? diff + 'm' : Math.floor(diff / 60) + 'h' + String(diff % 60).padStart(2, '0')) : '');
+            const act = e.actual || (hasActual ? '—' : 'Not provided');
             const lit = AMBER, dim = '#3a4048';
             return (
-              <div key={e.id} role="row" className="mi-evrow" style={{ display: 'grid', gridTemplateColumns: '48px minmax(0,1fr) 58px 58px 58px', columnGap: 8, rowGap: 6, alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid #1d2126', opacity: past && !e.actual ? 0.7 : 1 }}>
-                <span role="cell" className="num mi-evtime" style={{ gridRow: '1 / 3', alignSelf: 'start', color: 'var(--soft)' }}>{hhmm(tMin)}</span>
+              <div key={e.id} role="row" className="mi-evrow" style={{ display: 'grid', gridTemplateColumns: '64px minmax(0,1fr) 58px 58px 58px', columnGap: 8, rowGap: 6, alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid #1d2126', opacity: past && !e.actual ? 0.7 : 1 }}>
+                <span role="cell" className="num mi-evtime" style={{ gridRow: '1 / 3', alignSelf: 'start', color: 'var(--soft)' }}>{hhmm(tMin)}{soon && <span style={{ display: 'block', fontSize: 11, color: AMBER, whiteSpace: 'nowrap' }}>{inMin(diff)}</span>}</span>
                 <span role="cell" className="mi-evname" title={e.name} style={{ gridColumn: '2 / 6', fontSize: 14, lineHeight: 1.35 }}>{e.name}</span>
                 <span role="cell" className="mi-evmeta" style={{ gridColumn: 2, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                   <span className="num" style={{ fontSize: 11, border: '1px solid var(--line4)', borderRadius: 4, padding: '0 4px', flexShrink: 0 }}>{e.country}</span>
@@ -186,7 +187,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
                     <span style={{ width: 3, height: 4, background: lit }} /><span style={{ width: 3, height: 7, background: e.impact >= 2 ? lit : dim }} /><span style={{ width: 3, height: 10, background: e.impact >= 3 ? lit : dim }} />
                   </span>
                 </span>
-                <span role="cell" className="num" style={{ textAlign: 'right', fontWeight: 500, color: !e.actual && soon ? AMBER : 'var(--fg)' }}>{act}</span>
+                <span role="cell" className="num" style={{ textAlign: 'right', fontWeight: e.actual ? 500 : 400, fontSize: e.actual || hasActual ? undefined : 11, lineHeight: 1.3, color: e.actual ? 'var(--fg)' : 'var(--muted)' }}>{act}</span>
                 <span role="cell" className="num" style={{ textAlign: 'right', color: 'var(--soft)' }}>{e.forecast || '—'}</span>
                 <span role="cell" className="num" style={{ textAlign: 'right', color: 'var(--soft)' }}>{e.prior || '—'}</span>
               </div>
@@ -200,10 +201,19 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
         </div>
       </div>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
-        {events[0]?.source ?? 'Economic calendar'} · times in {tzLabel}{hasActual ? '' : ' · forecast and prior only, actual values are not provided by this source'}
+        {events[0]?.source ?? 'Economic calendar'} · times in {tzLabel} · Fcst = forecast, Prior = previous reading{hasActual ? '' : ' · this source does not provide actual results'}
       </p>
     </>
   );
+}
+
+/** Local "20:30" for an event. Browser only. */
+export const clock = (ts: string) => { const t = new Date(ts); return hhmm(t.getHours() * 60 + t.getMinutes()); };
+
+/** Today's medium and high impact events for the symbol's home market, in time order. */
+export function eventsToday(events: EconEvent[], now: number, sess: Inst['sess']): EconEvent[] {
+  const day = dayStart(new Date(now)), home = sess === 'hk' ? ['CN', 'HK'] : ['US'];
+  return events.filter((e) => e.impact >= 2 && home.includes(e.country) && dayStart(new Date(e.ts)) === day).sort((a, b) => a.ts.localeCompare(b.ts));
 }
 
 /** Next medium/high event for the "Next:" button in the header. */
@@ -218,15 +228,19 @@ export function nextEvent(events: EconEvent[], now: number): { name: string; whe
 interface AiRead { ai_tone: string; ai_impact: string; ai_summary: string; tickers: string[] }
 type AiState = { status: 'loading' } | { status: 'error'; message: string };
 
-export function NewsPanel({ news, account }: { news: NewsItem[]; account: AccountState }) {
-  const [filter, setFilter] = useState<'all' | 'macro'>('all');
+export type NewsFilter = 'symbol' | 'macro' | 'all';
+
+export function NewsPanel({ news, account, inst, filter, onFilter }: { news: NewsItem[]; account: AccountState; inst: Inst; filter: NewsFilter; onFilter: (f: NewsFilter) => void }) {
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [reads, setReads] = useState<Record<number, AiRead>>({}); // results fetched in this session
   const [ai, setAi] = useState<Record<number, AiState>>({});
 
   // Merge: what the database already has + what this visitor just requested.
   const items = news.map((n) => (reads[n.id] ? { ...n, ...reads[n.id] } : n));
-  const list = items.filter((n) => filter === 'all' || n.ai_impact === 'macro');
+  const bySymbol = items.flatMap((n) => { const why = matchSymbol(n, inst); return why ? [{ n, why }] : []; });
+  const byMacro = items.flatMap((n) => { const why = matchMacro(n); return why ? [{ n, why }] : []; });
+  const list: { n: NewsItem; why: string | null }[] = filter === 'symbol' ? bySymbol : filter === 'macro' ? byMacro : items.map((n) => ({ n, why: null }));
+  const sym = displaySymbol(inst.id);
 
   const analyze = async (id: number) => {
     setAi((s) => ({ ...s, [id]: { status: 'loading' } }));
@@ -244,12 +258,12 @@ export function NewsPanel({ news, account }: { news: NewsItem[]; account: Accoun
   return (
     <>
       <div role="group" aria-label="News filter" style={{ display: 'flex', gap: 6, padding: '14px 16px 10px' }}>
-        {([['all', 'All'], ['macro', 'Macro (AI-tagged)']] as const).map(([k, label]) => (
-          <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k} style={pill(filter === k)}>{label}</button>
+        {([['symbol', sym, bySymbol.length], ['macro', 'Macro', byMacro.length], ['all', 'All', items.length]] as const).map(([k, label, count]) => (
+          <button key={k} onClick={() => onFilter(k)} aria-pressed={filter === k} aria-label={k === 'symbol' ? `Related to ${label}, ${count} stories` : `${label}, ${count} stories`} style={pill(filter === k)}><span>{label}</span> <span className="num" style={{ opacity: 0.7 }}>{count}</span></button>
         ))}
       </div>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, flexGrow: 1, overflowY: 'auto' }}>
-        {list.map((n) => {
+        {list.map(({ n, why }) => {
           const isOpen = !!open[n.id], st = ai[n.id];
           const toneColor = n.ai_tone === 'Bullish' ? UP : n.ai_tone === 'Bearish' ? DOWN : 'var(--soft)';
           return (
@@ -261,6 +275,7 @@ export function NewsPanel({ news, account }: { news: NewsItem[]; account: Accoun
                   {n.ai_tone && <span style={{ color: toneColor, border: `1px solid ${toneColor}`, borderRadius: 4, padding: '0 6px' }} title="AI-generated">AI · {n.ai_tone}</span>}
                   {(n.tickers ?? []).slice(0, 4).map((t) => <span key={t} className="num" style={{ color: 'var(--fg)' }}>{t}</span>)}
                 </span>
+                {why && <span style={{ fontSize: 12, color: 'var(--soft)' }}>{`Matched: ${why}`}</span>}
               </button>
               {isOpen && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', background: 'var(--bg)', borderRadius: 8, fontSize: 13, lineHeight: 1.5 }}>
@@ -296,12 +311,17 @@ export function NewsPanel({ news, account }: { news: NewsItem[]; account: Accoun
         })}
         {list.length === 0 && (
           <li style={{ padding: '28px 16px', color: 'var(--soft)', fontSize: 13, lineHeight: 1.5 }}>
-            {news.length === 0 ? 'No news yet. It fills in after the news job runs.' : 'No AI-tagged macro headlines yet. Open a headline and choose “Analyze with AI”.'}
+            {news.length === 0 ? 'No news yet. It fills in after the news job runs.' : (
+              <>
+                <p style={{ margin: '0 0 12px' }}>{filter === 'symbol' ? `None of the latest ${items.length} headlines mention ${sym} or its usual topics.` : `None of the latest ${items.length} headlines are about the economy.`}</p>
+                <button onClick={() => onFilter('all')} className="btn" style={linkBtn}>View all news</button>
+              </>
+            )}
           </li>
         )}
       </ul>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
-        RSS · CNBC, Investing.com, MarketWatch, FT · refreshed every 10 min · AI runs only when a signed-in user clicks “Analyze with AI”
+        RSS · CNBC, Investing.com, MarketWatch, FT · refreshed every 10 min · filters match keywords, so some stories can be missed · AI runs only when a signed-in user clicks “Analyze with AI”
       </p>
     </>
   );
@@ -487,7 +507,7 @@ function parseIso(iso: string): Date {
   return new Date(y, m - 1, d);
 }
 
-type EarnFilter = 'big' | 'est' | 'mine';
+type EarnFilter = 'all' | 'big' | 'est' | 'mine';
 
 interface EarnProps {
   earnings: EarningsEvent[];
@@ -517,16 +537,16 @@ export function EarningsPanel({ earnings, myIds, currentId, onPick }: EarnProps)
   const selDay = day && byDate.has(day) ? day : dates[0] ?? null;
 
   const passes = (e: EarningsEvent) =>
-    filter === 'big' ? (e.rev_est ?? 0) >= 1e9 : filter === 'est' ? e.eps_est != null || e.rev_est != null : myIds.has(e.symbol);
+    filter === 'all' ? true : filter === 'big' ? (e.rev_est ?? 0) >= 1e9 : filter === 'est' ? e.eps_est != null || e.rev_est != null : myIds.has(e.symbol);
   const q = query.trim().toUpperCase();
   const pool = q ? dates.flatMap((d) => byDate.get(d)!) : selDay ? byDate.get(selDay)! : [];
-  const rows = pool
-    .filter((e) => (q ? e.symbol.includes(q) : passes(e)))
+  const matching = pool.filter((e) => (q ? e.symbol.includes(q) : passes(e)));
+  const rows = [...matching]
     .sort((a, b) => a.report_date.localeCompare(b.report_date) || (b.rev_est ?? -1) - (a.rev_est ?? -1) || a.symbol.localeCompare(b.symbol))
     .slice(0, 300);
-  const dayTotal = selDay ? byDate.get(selDay)!.length : 0;
+  const dayTotal = selDay ? byDate.get(selDay)!.length : 0, hidden = dayTotal - matching.length;
 
-  const filters: [EarnFilter, string][] = [['big', 'Revenue ≥ $1B'], ['est', 'Has estimates'], ['mine', 'My symbols']];
+  const filters: [EarnFilter, string][] = [['big', 'Revenue ≥ $1B'], ['est', 'Has estimates'], ['mine', 'My symbols'], ['all', 'All']];
 
   return (
     <>
@@ -553,12 +573,18 @@ export function EarningsPanel({ earnings, myIds, currentId, onPick }: EarnProps)
           <div role="group" aria-label="Filter" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '0 16px 12px' }}>
             {filters.map(([k, label]) => <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k} style={pill(filter === k)}>{label}</button>)}
           </div>
+          {selDay && (
+            <div role="status" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', minHeight: 32, padding: '0 16px 10px', fontSize: 13, color: 'var(--soft)' }}>
+              <span>{`${dayTotal} ${dayTotal === 1 ? 'report' : 'reports'} this day${hidden ? `, ${hidden} hidden by this filter` : ''}${matching.length > rows.length ? `, first ${rows.length} shown` : ''}`}</span>
+              {hidden > 0 && <button onClick={() => setFilter('all')} className="btn" style={{ ...linkBtn, height: 32 }}>Show all</button>}
+            </div>
+          )}
         </>
       )}
       <div role="table" aria-label={q ? `Earnings matching ${q}` : `Earnings reports on ${selDay ?? ''}`} style={{ flexGrow: 1, overflowY: 'auto', fontSize: 13 }}>
         <div role="rowgroup" style={{ position: 'sticky', top: 0, background: 'var(--raised)' }}>
           <div role="row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 72px 84px', gap: 8, padding: '8px 16px', fontSize: 12, color: 'var(--soft)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
-            <span role="columnheader">{q ? 'Ticker · report day' : `Ticker · ${rows.length} of ${dayTotal}`}</span>
+            <span role="columnheader">{q ? 'Ticker · report day' : 'Ticker'}</span>
             <span role="columnheader" style={{ textAlign: 'right' }}>EPS est.</span><span role="columnheader" style={{ textAlign: 'right' }}>Rev est.</span>
           </div>
         </div>
@@ -584,13 +610,13 @@ export function EarningsPanel({ earnings, myIds, currentId, onPick }: EarnProps)
                 : dates.length === 0 ? 'No upcoming reports in the loaded window.'
                 : q ? `No report matching “${q}” in the next two weeks.`
                 : filter === 'mine' ? 'None of your watchlist symbols report on this day.'
-                : 'Nothing matches this filter on this day. Try “Has estimates”.'}
+                : 'Nothing matches this filter on this day.'}
             </p>
           )}
         </div>
       </div>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, lineHeight: 1.5, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
-        {earnings[0]?.source ?? 'Eulerpool'} · report day only, time of day not provided · estimates can be missing for small caps · refreshed daily · click a ticker to chart it (some non-US tickers have no Yahoo price)
+        {earnings[0]?.source ?? 'Eulerpool'} · EPS = earnings per share, Rev = revenue, est. = analyst estimate · report day only, time of day not provided · estimates can be missing for small caps · refreshed daily · click a ticker to chart it (some non-US tickers have no Yahoo price)
       </p>
     </>
   );

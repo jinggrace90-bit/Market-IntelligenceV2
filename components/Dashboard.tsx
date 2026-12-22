@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instFromHit, lsGet, lsSet, marketStatus } from '@/lib/client';
 import type { SearchHit } from '@/lib/sources/yahoo-types';
-import { AMBER, colorOf, DOWN, fmt, pctStr, signed, UP, ago } from '@/lib/format';
+import { AMBER, colorOf, DOWN, fmt, pctStr, signed, UP, ago, dirMark, when } from '@/lib/format';
 import { displaySymbol, ALL_STATIC, BASE, CORE_SYMBOLS, TAPE, US_INDEX } from '@/lib/instruments';
 import { RANGES, type RangeId } from '@/lib/ranges';
 import type { AccountState, ChartResponse, InitialData, Inst, Quote, QuoteResponse } from '@/lib/types';
@@ -12,7 +12,7 @@ import { installTranslateGuard } from '@/lib/translateGuard';
 import { Ago, useNow } from './hooks';
 import Learn from './Learn';
 import Palette, { PANELS, type PanelId } from './Palette';
-import { AlertsPanel, CalendarPanel, EarningsPanel, NewsPanel, WatchlistPanel, nextEvent, type AlertRule } from './Panels';
+import { AlertsPanel, CalendarPanel, EarningsPanel, NewsPanel, WatchlistPanel, nextEvent, type AlertRule, clock, eventsToday, type NewsFilter } from './Panels';
 import { LS_ALERTS, syncAlerts } from './syncAlerts';
 import Sectors, { type SectorState } from './Sectors';
 
@@ -46,6 +46,8 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   const [serverAlerts, setServerAlerts] = useState<AlertRule[]>([]); // signed in: alerts kept on the server
   const [alertError, setAlertError] = useState<string | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [howOpen, setHowOpen] = useState(false); // how the cross-asset count works
+  const [newsFilter, setNewsFilter] = useState<NewsFilter>('all'); // kept while panels open and close
   const [learnOpen, setLearnOpen] = useState(true);
   const learnBtn = useRef<HTMLButtonElement>(null);
   const [palette, setPalette] = useState(false);
@@ -367,7 +369,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     const tag = (e.target as HTMLElement).tagName, typing = tag === 'INPUT' || tag === 'TEXTAREA';
     const k = e.key;
     if ((e.metaKey || e.ctrlKey) && (k === 'k' || k === 'K')) { e.preventDefault(); setPalette(true); return; }
-    if (k === 'Escape') { if (palette) setPalette(false); else if (infoOpen) setInfoOpen(false); else if (panel) setPanel(null); return; }
+    if (k === 'Escape') { if (palette) setPalette(false); else if (infoOpen) setInfoOpen(false); else if (howOpen) setHowOpen(false); else if (panel) setPanel(null); return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (k === '/') { e.preventDefault(); setPalette(true); return; }
     const ri = '12345678'.indexOf(k);
@@ -395,10 +397,11 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   const fgVal = cnn?.value ?? null;
   const fgColor = fgVal == null ? 'var(--soft)' : fgVal >= 55 ? UP : fgVal > 45 ? '#b9bfc7' : DOWN;
 
-  let up = 0, down = 0;
-  BASE.forEach((x) => { if (x.id === 'VIX' || x.group === 'Rates') return; const c = quotes[x.id]?.change; if (c == null) return; if (c > 0) up++; else if (c < 0) down++; });
-  const tot = up + down;
-  const word = tot === 0 ? '—' : up / tot >= 0.7 ? 'risk-on' : down / tot >= 0.7 ? 'risk-off' : 'mixed';
+  // A plain count of price moves. It deliberately draws no risk-on / risk-off conclusion.
+  const sample = BASE.filter((x) => x.id !== 'VIX' && x.group !== 'Rates').map((x) => ({ x, q: quotes[x.id] }));
+  const up = sample.filter((s) => s.q && s.q.change > 0).length, down = sample.filter((s) => s.q && s.q.change < 0).length;
+  const missing = sample.filter((s) => !s.q).length, flat = sample.length - up - down - missing;
+  const today = mounted ? eventsToday(initial.events, now, inst.sess) : [];
   const t10 = quotes.US10Y;
   const next = mounted ? nextEvent(initial.events, now) : null; // time-dependent: only after mount, to avoid a hydration mismatch
 
@@ -443,13 +446,13 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
           <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px', border: '1px solid var(--line2)', borderRadius: 8, fontSize: 13, whiteSpace: 'nowrap' }}>
             <span className={feedView.dot ? 'mi-live-dot' : ''} style={{ width: 8, height: 8, borderRadius: 4, background: feedView.color }} />
             {!compact && <span style={{ fontWeight: 500, color: feedView.color }}>{feedView.label}</span>}
-            <span style={{ color: 'var(--muted)' }}><Ago ts={feed.lastOk} /></span>
+            <span style={{ color: 'var(--muted)' }} title={mounted && feed.lastOk ? `Prices last checked ${when(feed.lastOk)}. This is not the age of the quotes.` : undefined}><span>{compact ? '' : 'Checked '}</span><Ago ts={feed.lastOk} /></span>
           </div>
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 14, height: 40, padding: '0 6px 0 12px', border: '1px solid var(--line2)', borderRadius: 8, fontSize: 13, whiteSpace: 'nowrap' }}>
             <span style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
               <span style={{ color: 'var(--muted)' }}>VIX</span>
               <span className="num" style={{ fontWeight: 500 }}>{vix ? fmt(vix.price, 2) : '—'}</span>
-              {vix && <span className="num" style={{ fontSize: 12, color: colorOf(vix.change) }}>{pctStr(vix.changePct)}</span>}
+              {vix && <span className="num" style={{ fontSize: 12, color: colorOf(vix.change) }}>{dirMark(vix.change)} {pctStr(vix.changePct)}</span>}
             </span>
             <span style={{ width: 1, height: 20, background: 'var(--line2)' }} />
             <span role="img" aria-label={fgVal == null ? 'CNN Fear and Greed index unavailable' : `CNN Fear and Greed index ${fgVal} of 100: ${cnn.label}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -484,17 +487,35 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
 
         {/* ---------- market read ---------- */}
         <section aria-labelledby="mi-read" style={{ padding: '22px 24px 18px', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px 32px' }}>
-          <h2 id="mi-read" className="serif" style={{ margin: 0, fontSize: 44, lineHeight: 1, letterSpacing: '-0.01em' }}>
-            The market is <em style={{ color: word === 'risk-on' ? UP : word === 'risk-off' ? DOWN : '#e8e3d6' }}>{word}</em>.
-          </h2>
+          <div style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
+            <h2 id="mi-read" className="serif" style={{ margin: 0, fontSize: 44, lineHeight: 1, letterSpacing: '-0.01em' }}>
+              Cross-asset moves: <em style={{ color: '#e8e3d6', whiteSpace: 'nowrap' }}>{up + down + flat ? `${up} up, ${down} down` : '—'}</em>
+            </h2>
+            <button onClick={() => setHowOpen((o) => !o)} aria-expanded={howOpen} aria-controls="mi-how" className="btn" style={{ height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid var(--line4)', background: 'none', color: 'var(--fg)', fontSize: 13 }}>How it’s counted</button>
+            {howOpen && (
+              <div id="mi-how" className="mi-how">
+                <p>Counts which of these {sample.length} prices are above or below their own previous close, as reported by Yahoo Finance.{flat ? ` Unchanged: ${flat}.` : ''}{missing ? ` No quote: ${missing}.` : ''}</p>
+                <ul>
+                  {sample.map(({ x, q }) => (
+                    <li key={x.id}>
+                      <span>{x.short}</span>
+                      <span className="num" style={{ color: q ? colorOf(q.change) : 'var(--muted)' }}>{q ? `${dirMark(q.change)} ${pctStr(q.changePct)}` : '—'}</span>
+                      <span className="num" style={{ color: 'var(--muted)' }}>{q && mounted ? when(q.asOf) : '—'}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p>The times differ because markets close at different hours. VIX and Treasury yields are left out: they are not asset prices.</p>
+                <p>Green ▲ and red ▼ only show whether a number rose or fell, not whether that is good. Stocks, the dollar and gold rising together is not enough to say investors are taking more risk.</p>
+              </div>
+            )}
+          </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', fontSize: 13, color: 'var(--soft)' }}>
-            <span className="num">{up} up · {down} down</span>
             <span className="num">10Y {t10 ? signed(t10.change * 100, 1) + 'bp' : '—'} · VIX {vix ? pctStr(vix.changePct) : '—'}</span>
             <button onClick={() => setPanel('cal')} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid var(--line3)', background: 'none', color: 'var(--fg)', fontSize: 13 }}>
               <span aria-hidden="true" style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 10 }}>
                 <span style={{ width: 3, height: 4, background: next ? AMBER : '#3a4048' }} /><span style={{ width: 3, height: 7, background: next ? AMBER : '#3a4048' }} /><span style={{ width: 3, height: 10, background: next && next.impact >= 3 ? AMBER : '#3a4048' }} />
               </span>
-              <span>{next ? `Next: ${next.name}` : initial.events.length ? 'No more high-impact events' : 'Calendar'}</span>
+              <span>{next ? `Next: ${next.name}` : initial.events.length ? 'No upcoming medium or high events' : 'Calendar'}</span>
               {next && <span className="num" style={{ color: AMBER }}>{next.when}</span>}
             </button>
           </div>
@@ -514,7 +535,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
                 style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '12px 14px', border: 'none', background: sel ? 'var(--raised)' : 'var(--bg)', color: 'var(--fg)', textAlign: 'left', boxShadow: `inset 0 -2px 0 ${sel ? 'var(--fg)' : 'transparent'}` }}>
                 <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12 }}>
                   <span style={{ fontWeight: 600 }}>{x.short}</span>
-                  <span className="num" style={{ color: q ? colorOf(q.change) : 'var(--muted)' }}>{q ? (x.group === 'Rates' ? signed(q.change * 100, 1) + 'bp' : pctStr(q.changePct)) : '—'}</span>
+                  <span className="num" style={{ whiteSpace: 'nowrap', color: q ? colorOf(q.change) : 'var(--muted)' }}>{q ? dirMark(q.change) + ' ' + (x.group === 'Rates' ? signed(q.change * 100, 1) + 'bp' : pctStr(q.changePct)) : '—'}</span>
                 </span>
                 <span className="num" style={{ fontSize: 15 }}>{q ? fmt(q.price, x.dp) + (x.unit === '%' ? '%' : '') : '—'}</span>
                 <svg width="120" height="22" viewBox="0 0 120 22" aria-hidden="true" style={{ width: '100%', height: 22 }}>
@@ -564,15 +585,19 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
                         {dot >= 0 ? pS.slice(0, dot) : pS}<span style={{ color: '#6c737d' }}>{dot >= 0 ? pS.slice(dot) : ''}</span>
                       </span>
                       <span style={{ fontSize: 18, color: 'var(--muted)' }}>{inst.unit}</span>
-                      <span className="num" style={{ fontSize: 20, fontWeight: 500, color: colorOf(quote.change) }}>{chgStr} ({pctStr(quote.changePct)})</span>
+                      <span className="num" style={{ fontSize: 20, fontWeight: 500, color: colorOf(quote.change) }}>{dirMark(quote.change)} {chgStr} ({pctStr(quote.changePct)})</span>
                     </div>
-                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>Today · {quote.source} · quote time <Ago ts={quote.asOf} /></span>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{quote.source} · quote from <Ago ts={quote.asOf} /><span>{` (${when(quote.asOf)})`}</span>{isRate && <span> · 1 bp (basis point) = 0.01 pct. points</span>}</span>
                   </div>
                   <dl className="mi-stats" style={{ margin: 0, paddingBottom: 6 }}>
                     <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Prev close</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.prevClose != null ? fmt(quote.prevClose, inst.dp) : '—'}</dd></div>
                     <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Day range</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.dayLow && quote.dayHigh ? `${fmt(quote.dayLow, inst.dp)} – ${fmt(quote.dayHigh, inst.dp)}` : '—'}</dd></div>
                     <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>52-week range</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.wk52Low && quote.wk52High ? `${fmt(quote.wk52Low, inst.dp)} – ${fmt(quote.wk52High, inst.dp)}` : '—'}</dd></div>
-                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Watch for</dt><dd style={{ margin: 0, fontSize: 14 }}>{inst.driver}</dd></div>
+                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Common drivers</dt><dd style={{ margin: 0, fontSize: 14 }}>{inst.driver}</dd></div>
+                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>{inst.sess === 'hk' ? 'China events today' : 'US events today'}</dt><dd style={{ margin: 0, fontSize: 14 }}>
+                      {today.length ? <button onClick={() => setPanel('cal')} className="btn mi-evlink" title={today.map((e) => `${clock(e.ts)} ${e.name}`).join('\n')}><span className="num">{clock(today[0].ts)}</span> <span>{today[0].name}</span>{today.length > 1 && <span style={{ color: 'var(--muted)' }}>{` +${today.length - 1} more`}</span>}</button>
+                        : <span style={{ color: 'var(--soft)' }}>{initial.events.length ? 'None of medium or high impact' : 'Calendar unavailable'}</span>}
+                    </dd></div>
                   </dl>
                 </div>
               ) : (
@@ -615,7 +640,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
             {panel === 'watch' && <WatchlistPanel list={list} addedIds={new Set(added.map((a) => a.id))} quotes={quotes} currentId={displaySymbol(inst.id)} onPick={openChart} onAdd={addInst} onRemove={removeInst} />}
             {panel === 'cal' && <CalendarPanel events={initial.events} />}
             {panel === 'earn' && <EarningsPanel earnings={initial.earnings} myIds={new Set(list.map((x) => x.id))} currentId={displaySymbol(inst.id)} onPick={viewSymbol} />}
-            {panel === 'news' && <NewsPanel news={initial.news} account={account} />}
+            {panel === 'news' && <NewsPanel news={initial.news} account={account} inst={inst} filter={newsFilter} onFilter={setNewsFilter} />}
             {panel === 'alerts' && <AlertsPanel inst={inst} price={price} alerts={shownAlerts} priceOf={(id) => ({ price: quotes[id]?.price ?? null, dp: allInsts.find((x) => x.id === id)?.dp ?? 2 })} account={account} error={alertError} onCreate={createAlert} onDelete={deleteAlert} onRefreshAccount={refreshAccount} signingOut={signingOut} onSignOut={signOut} />}
           </aside>
         </>

@@ -26,7 +26,9 @@ export async function getQuotes(symbols: string[]): Promise<Record<string, Quote
     const price = num(q.regularMarketPrice);
     if (price == null || !q.symbol) continue;
     const change = num(q.regularMarketChange) ?? 0;
-    const t = q.regularMarketTime instanceof Date ? q.regularMarketTime : new Date();
+    // Never fall back to "now": that would make an old price look fresh. No quote time, no quote.
+    const rt = q.regularMarketTime, t = rt instanceof Date ? rt : typeof rt === 'number' ? new Date(rt * 1000) : null;
+    if (!t || Number.isNaN(t.getTime())) continue;
     out[q.symbol] = {
       price,
       change,
