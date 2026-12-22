@@ -416,6 +416,29 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
 
   const card = { display: 'flex', flexDirection: 'column', gap: 4 } as const;
 
+  const nextChip = (
+    <button onClick={() => setPanel('cal')} className="btn mi-next" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid var(--line3)', background: 'none', color: 'var(--fg)', fontSize: 13 }}>
+      <span aria-hidden="true" style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 10 }}>
+        <span style={{ width: 3, height: 4, background: next ? AMBER : '#3a4048' }} /><span style={{ width: 3, height: 7, background: next ? AMBER : '#3a4048' }} /><span style={{ width: 3, height: 10, background: next && next.impact >= 3 ? AMBER : '#3a4048' }} />
+      </span>
+      <span>{next ? `Next: ${next.name}` : initial.events.length ? 'No upcoming medium or high events' : 'Calendar'}</span>
+      {next && <span className="num" style={{ color: AMBER }}>{next.when}</span>}
+    </button>
+  );
+  // Beside the price on wide screens, under the chart on phones so the chart starts higher.
+  const stats = (cls: string) => quote && (
+    <dl className={`mi-stats ${cls}`} style={{ margin: 0, paddingBottom: 6 }}>
+                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Prev close</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.prevClose != null ? fmt(quote.prevClose, inst.dp) : '—'}</dd></div>
+                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Day range</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.dayLow && quote.dayHigh ? `${fmt(quote.dayLow, inst.dp)} – ${fmt(quote.dayHigh, inst.dp)}` : '—'}</dd></div>
+                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>52-week range</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.wk52Low && quote.wk52High ? `${fmt(quote.wk52Low, inst.dp)} – ${fmt(quote.wk52High, inst.dp)}` : '—'}</dd></div>
+                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Common drivers</dt><dd style={{ margin: 0, fontSize: 14 }}>{inst.driver}</dd></div>
+                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>{inst.sess === 'hk' ? 'China events today' : 'US events today'}</dt><dd style={{ margin: 0, fontSize: 14 }}>
+                      {today.length ? <button onClick={() => setPanel('cal')} className="btn mi-evlink" title={today.map((e) => `${clock(e.ts)} ${e.name}`).join('\n')}><span className="num">{clock(today[0].ts)}</span> <span>{today[0].name}</span>{today.length > 1 && <span style={{ color: 'var(--muted)' }}>{` +${today.length - 1} more`}</span>}</button>
+                        : <span style={{ color: 'var(--soft)' }}>{initial.events.length ? 'None of medium or high impact' : 'Calendar unavailable'}</span>}
+                    </dd></div>
+                  </dl>
+  );
+
   return (
     <div className="mi" ref={rootRef} tabIndex={-1} onKeyDown={onRootKey} onClickCapture={e => {
       if ((e.target as Element).closest('a[href="/api/auth/google"]')) {
@@ -424,35 +447,35 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     }}>
       <div className="mi-main">
         {/* ---------- top bar ---------- */}
-        <header style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 24px', borderBottom: '1px solid var(--line)', flexWrap: compact ? 'nowrap' : 'wrap', overflow: compact ? 'hidden' : undefined }}>
+        <header className="mi-top" style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 24px', borderBottom: '1px solid var(--line)', flexWrap: compact ? 'nowrap' : 'wrap', overflow: compact ? 'hidden' : undefined }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexShrink: 0 }}>
             <span className="serif" style={{ fontSize: 26, fontStyle: 'italic', lineHeight: 1 }}>M</span>
-            <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.14em' }}>MARKET INTELLIGENCE</span>
+            <span className="mi-sr-sm" style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.14em' }}>MARKET INTELLIGENCE</span>
           </div>
-          <button onClick={() => setPalette(true)} aria-keyshortcuts="Meta+K Control+K /" aria-label="Search symbols or jump to…" className="btn"
+          <button onClick={() => setPalette(true)} aria-keyshortcuts="Meta+K Control+K /" aria-label={compact ? 'Search symbols or jump to…' : undefined} className="btn mi-search"
             style={{ display: 'flex', alignItems: 'center', justifyContent: compact ? 'center' : undefined, gap: 10, minWidth: compact ? 40 : 220, flex: compact ? '0 0 40px' : '0 1 340px', height: 40, padding: '0 12px', background: 'var(--panel)', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--soft)', fontSize: 14, textAlign: 'left' }}>
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', flexShrink: 0 }}><circle cx="7" cy="7" r="5" /><path d="M14 14l-3.4-3.4" /></svg>
-            {!compact && <span style={{ flexGrow: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Search symbols or jump to…</span>}
-            {!compact && <kbd className="num" style={{ fontSize: 12, color: 'var(--soft)', border: '1px solid var(--line4)', borderRadius: 4, padding: '1px 6px' }}>{mac ? '⌘K' : 'Ctrl K'}</kbd>}
+            {!compact && <span className="mi-sr-sm" style={{ flexGrow: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Search symbols or jump to…</span>}
+            {!compact && <kbd aria-hidden="true" className="num mi-hide-sm" style={{ fontSize: 12, color: 'var(--soft)', border: '1px solid var(--line4)', borderRadius: 4, padding: '1px 6px' }}>{mac ? '⌘K' : 'Ctrl K'}</kbd>}
           </button>
           <div style={{ flexGrow: 1 }} />
           {account.loaded && account.enabled && (account.user
             ? <button onClick={() => setPanel('alerts')} className="btn" title={`Signed in as ${account.user.email}`} aria-label={`Signed in as ${account.user.email}. Open alerts and account.`}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px', border: '1px solid var(--line2)', borderRadius: 8, background: 'transparent', color: 'var(--fg)', fontSize: 13, whiteSpace: 'nowrap', maxWidth: compact ? 44 : 220 }}>
                 <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 10, background: 'var(--line3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{account.user.email[0].toUpperCase()}</span>
-                {!compact && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{account.user.email}</span>}
+                {!compact && <span className="mi-hide-sm" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{account.user.email}</span>}
               </button>
-            : <button onClick={() => setPanel('alerts')} className="btn" style={{ display: 'flex', alignItems: 'center', height: 40, padding: '0 14px', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 13, fontWeight: 500, textDecoration: 'none', whiteSpace: 'nowrap' }}>Sign in</button>)}
+            : <button onClick={() => setPanel('alerts')} className="btn" style={{ display: 'flex', alignItems: 'center', height: 40, padding: '0 14px', border: '1px solid var(--line4)', borderRadius: 8, background: 'transparent', color: 'var(--fg)', fontSize: 13, fontWeight: 500, textDecoration: 'none', whiteSpace: 'nowrap' }}>Sign in</button>)}
           <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px', border: '1px solid var(--line2)', borderRadius: 8, fontSize: 13, whiteSpace: 'nowrap' }}>
             <span className={feedView.dot ? 'mi-live-dot' : ''} style={{ width: 8, height: 8, borderRadius: 4, background: feedView.color }} />
-            {!compact && <span style={{ fontWeight: 500, color: feedView.color }}>{feedView.label}</span>}
+            {!compact && <span className="mi-sr-sm" style={{ fontWeight: 500, color: feedView.color }}>{feedView.label}</span>}
             <span style={{ color: 'var(--muted)' }} title={mounted && feed.lastOk ? `Prices last checked ${when(feed.lastOk)}. This is not the age of the quotes.` : undefined}><span>{compact ? '' : 'Checked '}</span><Ago ts={feed.lastOk} /></span>
           </div>
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 14, height: 40, padding: '0 6px 0 12px', border: '1px solid var(--line2)', borderRadius: 8, fontSize: 13, whiteSpace: 'nowrap' }}>
+          <div className="mi-mood" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 14, height: 40, padding: '0 6px 0 12px', border: '1px solid var(--line2)', borderRadius: 8, fontSize: 13, whiteSpace: 'nowrap' }}>
             <span style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
               <span style={{ color: 'var(--muted)' }}>VIX</span>
               <span className="num" style={{ fontWeight: 500 }}>{vix ? fmt(vix.price, 2) : '—'}</span>
-              {vix && <span className="num" style={{ fontSize: 12, color: colorOf(vix.change) }}>{dirMark(vix.change)} {pctStr(vix.changePct)}</span>}
+              {vix && <span className="num mi-hide-sm" style={{ fontSize: 12, color: colorOf(vix.change) }}>{dirMark(vix.change)} {pctStr(vix.changePct)}</span>}
             </span>
             <span style={{ width: 1, height: 20, background: 'var(--line2)' }} />
             <span role="img" aria-label={fgVal == null ? 'CNN Fear and Greed index unavailable' : `CNN Fear and Greed index ${fgVal} of 100: ${cnn.label}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -468,7 +491,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }}><circle cx="8" cy="8" r="6.5" /><path d="M8 7.2v4M8 4.8v.01" style={{ strokeLinecap: 'round' }} /></svg>
             </button>
             {infoOpen && (
-              <div id="mi-info" style={{ position: 'absolute', right: 0, top: 48, width: 320, zIndex: 30, padding: '14px 16px', background: 'var(--raised)', border: '1px solid var(--line3)', borderRadius: 10, whiteSpace: 'normal', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13, lineHeight: 1.5, boxShadow: '0 16px 40px rgba(0,0,0,.5)' }}>
+              <div id="mi-info" style={{ position: 'absolute', right: 0, top: 48, width: 320, maxWidth: 'calc(100vw - 32px)', zIndex: 30, padding: '14px 16px', background: 'var(--raised)', border: '1px solid var(--line3)', borderRadius: 10, whiteSpace: 'normal', display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13, lineHeight: 1.5, boxShadow: '0 16px 40px rgba(0,0,0,.5)' }}>
                 <p style={{ margin: 0 }}><strong>VIX</strong> — the options market’s expected S&amp;P 500 volatility over the next 30 days. Above 20 usually means stress; below 15 means calm.</p>
                 <p style={{ margin: 0 }}><strong>Fear &amp; Greed</strong> — CNN’s 0–100 stock-market sentiment index (0–25 extreme fear, 75–100 extreme greed).{cnn ? <> Updated <Ago ts={cnn.as_of} />.</> : ' Not available yet.'}</p>
                 <p style={{ margin: 0, color: 'var(--muted)' }}>Sources: Yahoo Finance (VIX), CNN (Fear &amp; Greed, unofficial feed).</p>
@@ -486,12 +509,12 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
         )}
 
         {/* ---------- market read ---------- */}
-        <section aria-labelledby="mi-read" style={{ padding: '22px 24px 18px', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px 32px' }}>
-          <div style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
+        <section aria-labelledby="mi-read" className="mi-readsec" style={{ padding: '22px 24px 18px', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px 32px' }}>
+          <div className="mi-readrow" style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
             <h2 id="mi-read" className="serif" style={{ margin: 0, fontSize: 44, lineHeight: 1, letterSpacing: '-0.01em' }}>
               Cross-asset moves: <em style={{ color: '#e8e3d6', whiteSpace: 'nowrap' }}>{up + down + flat ? `${up} up, ${down} down` : '—'}</em>
             </h2>
-            <button onClick={() => setHowOpen((o) => !o)} aria-expanded={howOpen} aria-controls="mi-how" className="btn" style={{ height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid var(--line4)', background: 'none', color: 'var(--fg)', fontSize: 13 }}>How it’s counted</button>
+            <button onClick={() => setHowOpen((o) => !o)} aria-expanded={howOpen} aria-controls="mi-how" aria-label="How it’s counted" className="btn" style={{ height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid var(--line4)', background: 'none', color: 'var(--fg)', fontSize: 13 }}>How<span className="mi-hide-sm"> it’s counted</span></button>
             {howOpen && (
               <div id="mi-how" className="mi-how">
                 <p>Counts which of these {sample.length} prices are above or below their own previous close, as reported by Yahoo Finance.{flat ? ` Unchanged: ${flat}.` : ''}{missing ? ` No quote: ${missing}.` : ''}</p>
@@ -509,15 +532,9 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
               </div>
             )}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', fontSize: 13, color: 'var(--soft)' }}>
+          <div className="mi-hide-sm" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', fontSize: 13, color: 'var(--soft)' }}>
             <span className="num">10Y {t10 ? signed(t10.change * 100, 1) + 'bp' : '—'} · VIX {vix ? pctStr(vix.changePct) : '—'}</span>
-            <button onClick={() => setPanel('cal')} className="btn" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid var(--line3)', background: 'none', color: 'var(--fg)', fontSize: 13 }}>
-              <span aria-hidden="true" style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 10 }}>
-                <span style={{ width: 3, height: 4, background: next ? AMBER : '#3a4048' }} /><span style={{ width: 3, height: 7, background: next ? AMBER : '#3a4048' }} /><span style={{ width: 3, height: 10, background: next && next.impact >= 3 ? AMBER : '#3a4048' }} />
-              </span>
-              <span>{next ? `Next: ${next.name}` : initial.events.length ? 'No upcoming medium or high events' : 'Calendar'}</span>
-              {next && <span className="num" style={{ color: AMBER }}>{next.when}</span>}
-            </button>
+            {nextChip}
           </div>
         </section>
 
@@ -550,7 +567,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
         {/* Wide screens: the page itself never scrolls; the chart side and the lesson scroll separately. */}
         <div className="mi-work">
         <div className="mi-stage">
-        <section aria-labelledby="mi-asset" style={{ padding: '24px 24px 8px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <section aria-labelledby="mi-asset" className="mi-assetsec" style={{ padding: '24px 24px 8px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {loading ? (
             <>
               <div aria-hidden="true" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -561,11 +578,11 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
           ) : (
             <>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 16px' }}>
+                <div className="mi-titlerow" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 16px' }}>
                   <h1 id="mi-asset" style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{inst.name}</h1>
                   <button ref={learnBtn} onClick={showLearn} aria-controls="mi-learnbox" aria-expanded={learnOpen} data-open={learnOpen} className="mi-learnbtn btn">
                     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }}><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14" /></svg>
-                    Read this chart
+                    <span>Read<span className="mi-hide-sm"> this</span> chart</span>
                   </button>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', fontSize: 13, color: 'var(--soft)' }}>
@@ -585,20 +602,11 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
                         {dot >= 0 ? pS.slice(0, dot) : pS}<span style={{ color: '#6c737d' }}>{dot >= 0 ? pS.slice(dot) : ''}</span>
                       </span>
                       <span style={{ fontSize: 18, color: 'var(--muted)' }}>{inst.unit}</span>
-                      <span className="num" style={{ fontSize: 20, fontWeight: 500, color: colorOf(quote.change) }}>{dirMark(quote.change)} {chgStr} ({pctStr(quote.changePct)})</span>
+                      <span className="num mi-bigchg" style={{ fontSize: 20, fontWeight: 500, color: colorOf(quote.change) }}>{dirMark(quote.change)} {chgStr} ({pctStr(quote.changePct)})</span>
                     </div>
-                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{quote.source} · quote from <Ago ts={quote.asOf} /><span>{` (${when(quote.asOf)})`}</span>{isRate && <span> · 1 bp (basis point) = 0.01 pct. points</span>}</span>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{quote.source} · quote from <Ago ts={quote.asOf} /><span>{` (${when(quote.asOf)})`}</span>{isRate && <span className="mi-hide-sm"> · 1 bp (basis point) = 0.01 pct. points</span>}</span>
                   </div>
-                  <dl className="mi-stats" style={{ margin: 0, paddingBottom: 6 }}>
-                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Prev close</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.prevClose != null ? fmt(quote.prevClose, inst.dp) : '—'}</dd></div>
-                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Day range</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.dayLow && quote.dayHigh ? `${fmt(quote.dayLow, inst.dp)} – ${fmt(quote.dayHigh, inst.dp)}` : '—'}</dd></div>
-                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>52-week range</dt><dd className="num" style={{ margin: 0, fontSize: 15 }}>{quote.wk52Low && quote.wk52High ? `${fmt(quote.wk52Low, inst.dp)} – ${fmt(quote.wk52High, inst.dp)}` : '—'}</dd></div>
-                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>Common drivers</dt><dd style={{ margin: 0, fontSize: 14 }}>{inst.driver}</dd></div>
-                    <div style={card}><dt style={{ fontSize: 12, color: 'var(--muted)' }}>{inst.sess === 'hk' ? 'China events today' : 'US events today'}</dt><dd style={{ margin: 0, fontSize: 14 }}>
-                      {today.length ? <button onClick={() => setPanel('cal')} className="btn mi-evlink" title={today.map((e) => `${clock(e.ts)} ${e.name}`).join('\n')}><span className="num">{clock(today[0].ts)}</span> <span>{today[0].name}</span>{today.length > 1 && <span style={{ color: 'var(--muted)' }}>{` +${today.length - 1} more`}</span>}</button>
-                        : <span style={{ color: 'var(--soft)' }}>{initial.events.length ? 'None of medium or high impact' : 'Calendar unavailable'}</span>}
-                    </dd></div>
-                  </dl>
+                  {stats('mi-hide-sm')}
                 </div>
               ) : (
                 <p style={{ margin: 0, fontSize: 14, color: 'var(--soft)' }}>No price available for {displaySymbol(inst.id)} right now.</p>
@@ -608,14 +616,23 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
         </section>
 
         <Chart inst={inst} quote={quote} range={range} onRange={setRange} state={mounted ? chart : { ...chart, loading: true }} onRetry={() => setChartTick((t) => t + 1)} />
+        <div className="mi-only-sm mi-under">{nextChip}{!loading && stats('')}</div>
 
         {sectorShow && mounted && <Sectors inst={inst} range={range} state={sectors} isUsIndex={isUsIndex} onPick={pick} />}
         {sectorNA && <p style={{ margin: '0 24px 28px', padding: '12px 16px', border: '1px dashed var(--line3)', borderRadius: 10, fontSize: 13, color: 'var(--soft)' }}>Hong Kong sector breakdown isn’t available yet — US sectors only in v1.</p>}
         <footer className="mi-foot" style={{ marginTop: 'auto', padding: '16px 24px 28px', borderTop: '1px solid var(--line)', fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' }}>
-          <p style={{ margin: 0 }}>
-            A personal, non-commercial project. <strong style={{ color: 'var(--soft)', fontWeight: 500 }}>Not investment advice.</strong> Data can be delayed, incomplete or wrong; futures are delayed about 10 minutes.
-            Sources: Yahoo Finance, CNN Fear &amp; Greed (unofficial), ForexFactory (unofficial), Eulerpool, RSS from CNBC, Investing.com, MarketWatch and FT, and AI reads from Groq (AI-generated, only when you ask for them).
-          </p>
+          <div>
+            <h2>Data sources</h2>
+            <p>Prices, charts and VIX: Yahoo Finance. Sentiment: CNN Fear &amp; Greed (unofficial). Economic calendar: ForexFactory (unofficial). Earnings: Eulerpool. News: RSS from CNBC, Investing.com, MarketWatch and FT.</p>
+          </div>
+          <div>
+            <h2>Updates and delays</h2>
+            <p>Prices are checked again every 15 seconds while this page is open; the quote itself can be older, so its own time is shown. Futures are delayed about 10 minutes. Data can be delayed, incomplete or wrong.</p>
+          </div>
+          <div>
+            <h2>Using this page</h2>
+            <p>A personal, non-commercial project. <strong style={{ color: 'var(--soft)', fontWeight: 500 }}>Not investment advice.</strong> AI reads come from Groq, are AI-generated, and run only when you ask for them.</p>
+          </div>
         </footer>
         </div>
         {mounted && <Learn open={learnOpen} onClose={closeLearn} inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={pick} />}
@@ -654,7 +671,8 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
             <button key={p.id} className="mi-railbtn btn" onClick={() => togglePanel(p.id)} aria-pressed={on} aria-label={p.label} aria-keyshortcuts={p.key}
               style={{ width: 44, height: 44, border: 'none', borderRadius: 8, background: on ? 'var(--line)' : 'transparent', color: on ? 'var(--fg)' : 'var(--soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }}><path d={ICONS[p.id]} /></svg>
-              {p.id === 'alerts' && triggered && <span aria-hidden="true" style={{ position: 'absolute', top: 8, right: 8, width: 7, height: 7, borderRadius: 4, background: AMBER }} />}
+              {p.id === 'alerts' && triggered && <span aria-hidden="true" className="mi-raildot" style={{ position: 'absolute', width: 7, height: 7, borderRadius: 4, background: AMBER }} />}
+              <span className="mi-only-sm mi-raillabel">{p.short}</span>
               <span className="mi-tip">{p.label} <span className="num" style={{ color: 'var(--muted)' }}>{p.key}</span></span>
             </button>
           );
