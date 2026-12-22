@@ -4,16 +4,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { instFromHit, lsGet, lsSet, marketStatus } from '@/lib/client';
 import type { SearchHit } from '@/lib/sources/yahoo-types';
 import { AMBER, colorOf, DOWN, fmt, pctStr, signed, UP, ago } from '@/lib/format';
-import { ALL_STATIC, BASE, CORE_SYMBOLS, TAPE, US_INDEX } from '@/lib/instruments';
+import { displaySymbol, ALL_STATIC, BASE, CORE_SYMBOLS, TAPE, US_INDEX } from '@/lib/instruments';
 import { RANGES, type RangeId } from '@/lib/ranges';
 import type { AccountState, ChartResponse, InitialData, Inst, Quote, QuoteResponse } from '@/lib/types';
 import Chart, { type ChartState } from './Chart';
 import { Ago, useNow } from './hooks';
 import Palette, { PANELS, type PanelId } from './Palette';
 import { AlertsPanel, CalendarPanel, EarningsPanel, NewsPanel, WatchlistPanel, nextEvent, type AlertRule } from './Panels';
+import { LS_ALERTS, syncAlerts } from './syncAlerts';
 import Sectors, { type SectorState } from './Sectors';
 
-const LS_WATCH = 'mi.watchlist.v2', LS_PW = 'mi.panelW.v1', LS_ALERTS = 'mi.alerts.v1';
+const LS_WATCH = 'mi.watchlist.v2', LS_PW = 'mi.panelW.v1';
 const PW_DEFAULT = 400, PW_MIN = 320;
 const ICONS: Record<PanelId, string> = {
   watch: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
@@ -68,7 +69,18 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     const login = new URLSearchParams(window.location.search).get('login'); // set by /api/auth/callback
     if (login) {
       window.history.replaceState(null, '', window.location.pathname);
-      if (login === 'failed') { setAlertError('Sign-in did not complete. Please try again.'); setPanel('alerts'); }
+      setReturned(login === 'ok');
+      if (login !== 'ok') setAlertError('Sign-in did not complete. Please try again.');
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('mi.return') ?? 'null');
+        sessionStorage.removeItem('mi.return');
+        if (saved?.inst?.id) {
+          setViewed([saved.inst]);
+          setSym(saved.inst.id);
+          setRange(saved.range);
+          setPanel(saved.panel);
+        } else setPanel('alerts');
+      } catch { setPanel('alerts'); }
     }
     const onResize = () => setVw(window.innerWidth);
     onResize();
@@ -80,10 +92,11 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   /* ---------- account: who is signed in (reads our own cookie + database, not a third party) ---------- */
   const refreshAccount = useCallback(async () => {
     try {
-      const r = await fetch('/api/auth/me', { cache: 'no-store' });
+      const r = await fetch('/api/auth/me', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
       if (!r.ok) throw new Error(String(r.status));
       const j = await r.json();
       setAccount({ loaded: true, enabled: !!j.enabled, telegramEnabled: !!j.telegramEnabled, user: j.user ?? null });
+      return !j.user;
     } catch {
       setAccount((a) => ({ ...a, loaded: true }));
     }
@@ -99,25 +112,37 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     } catch { /* keep what we have; the next tick retries */ }
   }, []);
   const signedIn = !!account.user;
+  const [retry, setRetry] = useState(0);
+  const [returned, setReturned] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [synced, setSynced] = useState(0);
+  const [syncError, setSyncError] = useState('');
+  const [signingOut, setSigningOut] = useState(false);
   useEffect(() => {
-    if (!signedIn) { setServerAlerts([]); return; }
-    let cancelled = false;
-    (async () => {
-      // First sign-in on this browser: move its local alerts to the account, once.
-      const local = lsGet<AlertRule[]>(LS_ALERTS, []).filter((a) => a.y || ALL_STATIC.some((x) => x.id === a.sym));
-      if (local.length) {
-        for (const a of local.slice(0, 20)) {
-          const y = a.y ?? ALL_STATIC.find((x) => x.id === a.sym)?.y;
-          if (!y) continue;
-          await fetch('/api/alerts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sym: a.sym, y, cond: a.cond, val: a.val }) }).catch(() => null);
-        }
-        lsSet(LS_ALERTS, []); setAlerts([]);
-      }
-      if (!cancelled) await loadServerAlerts();
-    })();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') loadServerAlerts(); }, 60000);
-    return () => { cancelled = true; clearInterval(t); };
-  }, [signedIn, loadServerAlerts]);
+    if (!signedIn) { setServerAlerts([]); setSynced(0); setSyncing(false); return; }
+    const controller = new AbortController();
+    const { signal } = controller;
+    setDismissed(false);
+    setSyncing(true);
+    setSyncError('');
+    let busy = true;
+    syncAlerts(signal, (cloud, pending, count) => {
+      if (signal.aborted) return;
+      setServerAlerts([...cloud]);
+      setAlerts(pending);
+      setSynced(count);
+    }).then(full => {
+      if (full && !signal.aborted) setSyncError('Alert limit reached. Delete an active alert before retrying.');
+    }).catch(() => {
+      if (!signal.aborted) setSyncError('Could not verify your alerts. Please try again.');
+    }).finally(() => {
+      busy = false;
+      if (!signal.aborted) setSyncing(false);
+    });
+    const t = setInterval(() => { if (!busy && document.visibilityState === 'visible') loadServerAlerts(); }, 60000);
+    return () => { controller.abort(); clearInterval(t); };
+  }, [signedIn, account.user?.email, retry, loadServerAlerts]);
 
   const allInsts = useMemo(() => {
     const extra = [...added, ...viewed];
@@ -215,6 +240,11 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
 
   /* ---------- actions ---------- */
   const pick = useCallback((id: string) => setSym(id), []);
+  const openChart = (x: Inst) => {
+    if (!allInsts.some(i => i.id === x.id)) setViewed(v => [...v, x]);
+    pick(x.id);
+    if (vw < 1024) setPanel(null);
+  };
   const togglePanel = useCallback((p: PanelId) => setPanel((cur) => (cur === p ? null : p)), []);
   /** Chart any ticker, even one we have no metadata for; refine its name from Yahoo search in the background. */
   const viewSymbol = (symbol: string) => {
@@ -235,6 +265,10 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     setAdded(next); lsSet(LS_WATCH, next);
     if (sym === id) setSym('US10Y');
   };
+  useEffect(() => {
+    if (panel === 'alerts' && (alerts.length || syncError)) setDismissed(false);
+  }, [panel, alerts.length, syncError]);
+
   const shownAlerts = signedIn ? serverAlerts : alerts;
   const createAlert = async (r: AlertRule) => {
     setAlertError(null);
@@ -257,9 +291,16 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     } catch { setServerAlerts(before); setAlertError('Could not delete the alert.'); }
   };
   const signOut = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => null);
-    setAccount((a) => ({ ...a, user: null })); setServerAlerts([]);
-    refreshAccount();
+    setSigningOut(true);
+    setAlertError(null);
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST', signal: AbortSignal.timeout(10000) });
+      if (!res.ok || !(await res.json()).ok) throw new Error();
+      setAccount(a => ({ ...a, user: null }));
+      setReturned(false);
+    } catch {
+      if (!(await refreshAccount())) setAlertError('Could not confirm sign-out. Please try again.');
+    } finally { setSigningOut(false); }
   };
 
   const panelMax = Math.max(PW_MIN, Math.min(760, vw - 56 - 480));
@@ -357,7 +398,11 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   const card = { display: 'flex', flexDirection: 'column', gap: 4 } as const;
 
   return (
-    <div className="mi" ref={rootRef} tabIndex={-1} onKeyDown={onRootKey}>
+    <div className="mi" ref={rootRef} tabIndex={-1} onKeyDown={onRootKey} onClickCapture={e => {
+      if ((e.target as Element).closest('a[href="/api/auth/google"]')) {
+        try { sessionStorage.setItem('mi.return', JSON.stringify({ inst, range, panel })); } catch { /* Storage is optional. */ }
+      }
+    }}>
       <div className="mi-main">
         {/* ---------- top bar ---------- */}
         <header style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 24px', borderBottom: '1px solid var(--line)', flexWrap: compact ? 'nowrap' : 'wrap', overflow: compact ? 'hidden' : undefined }}>
@@ -378,7 +423,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
                 <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 10, background: 'var(--line3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 600, flexShrink: 0 }}>{account.user.email[0].toUpperCase()}</span>
                 {!compact && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{account.user.email}</span>}
               </button>
-            : <a href="/api/auth/google" className="btn" style={{ display: 'flex', alignItems: 'center', height: 40, padding: '0 14px', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 13, fontWeight: 500, textDecoration: 'none', whiteSpace: 'nowrap' }}>Sign in</a>)}
+            : <button onClick={() => setPanel('alerts')} className="btn" style={{ display: 'flex', alignItems: 'center', height: 40, padding: '0 14px', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 13, fontWeight: 500, textDecoration: 'none', whiteSpace: 'nowrap' }}>Sign in</button>)}
           <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', gap: 8, height: 40, padding: '0 12px', border: '1px solid var(--line2)', borderRadius: 8, fontSize: 13, whiteSpace: 'nowrap' }}>
             <span className={feedView.dot ? 'mi-live-dot' : ''} style={{ width: 8, height: 8, borderRadius: 4, background: feedView.color }} />
             {!compact && <span style={{ fontWeight: 500, color: feedView.color }}>{feedView.label}</span>}
@@ -478,8 +523,9 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <h1 id="mi-asset" style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{inst.name}</h1>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', fontSize: 13, color: 'var(--soft)' }}>
-                  <span className="num" style={{ color: 'var(--fg)', border: '1px solid var(--line4)', borderRadius: 6, padding: '2px 8px' }}>{inst.id}</span>
-                  <span>{inst.kind} · {inst.y}</span><span aria-hidden="true" style={{ color: '#4a5058' }}>·</span>
+                  <span className="num" style={{ color: 'var(--fg)', border: '1px solid var(--line4)', borderRadius: 6, padding: '2px 8px' }}>{displaySymbol(inst.id)}</span>
+                  <span>{inst.kind}{inst.y !== displaySymbol(inst.id) && ' · ' + inst.y}</span>
+                  {!list.some(x => x.id === inst.id) && <button className="btn mi-action" onClick={() => addInst(inst)}>Add to watchlist</button>}<span aria-hidden="true" style={{ color: '#4a5058' }}>·</span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ width: 7, height: 7, borderRadius: 4, background: mkt.color }} />{mkt.label}</span>
                   {inst.delayed && <span style={{ color: AMBER, border: '1px solid #6b5326', borderRadius: 6, padding: '2px 8px' }}>Delayed ~10 min</span>}
                   {inst.group === 'Crypto' && cryptoFg && <span>Crypto Fear &amp; Greed <span className="num" style={{ color: 'var(--fg)' }}>{cryptoFg.value}</span> · {cryptoFg.label}</span>}
@@ -505,7 +551,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
                   </dl>
                 </div>
               ) : (
-                <p style={{ margin: 0, fontSize: 14, color: 'var(--soft)' }}>No price available for {inst.id} right now.</p>
+                <p style={{ margin: 0, fontSize: 14, color: 'var(--soft)' }}>No price available for {displaySymbol(inst.id)} right now.</p>
               )}
             </>
           )}
@@ -538,11 +584,11 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
                 <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' }}><path d="M17 7 7 17M7 7l10 10" /></svg>
               </button>
             </div>
-            {panel === 'watch' && <WatchlistPanel list={list} addedIds={new Set(added.map((a) => a.id))} quotes={quotes} currentId={inst.id} onPick={pick} onAdd={addInst} onRemove={removeInst} />}
+            {panel === 'watch' && <WatchlistPanel list={list} addedIds={new Set(added.map((a) => a.id))} quotes={quotes} currentId={displaySymbol(inst.id)} onPick={openChart} onAdd={addInst} onRemove={removeInst} />}
             {panel === 'cal' && <CalendarPanel events={initial.events} />}
-            {panel === 'earn' && <EarningsPanel earnings={initial.earnings} myIds={new Set(list.map((x) => x.id))} currentId={inst.id} onPick={viewSymbol} />}
+            {panel === 'earn' && <EarningsPanel earnings={initial.earnings} myIds={new Set(list.map((x) => x.id))} currentId={displaySymbol(inst.id)} onPick={viewSymbol} />}
             {panel === 'news' && <NewsPanel news={initial.news} account={account} />}
-            {panel === 'alerts' && <AlertsPanel inst={inst} price={price} alerts={shownAlerts} priceOf={(id) => ({ price: quotes[id]?.price ?? null, dp: allInsts.find((x) => x.id === id)?.dp ?? 2 })} account={account} error={alertError} onCreate={createAlert} onDelete={deleteAlert} onRefreshAccount={refreshAccount} onSignOut={signOut} />}
+            {panel === 'alerts' && <AlertsPanel inst={inst} price={price} alerts={shownAlerts} priceOf={(id) => ({ price: quotes[id]?.price ?? null, dp: allInsts.find((x) => x.id === id)?.dp ?? 2 })} account={account} error={alertError} onCreate={createAlert} onDelete={deleteAlert} onRefreshAccount={refreshAccount} signingOut={signingOut} onSignOut={signOut} />}
           </aside>
         </>
       )}
@@ -562,7 +608,14 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
         })}
       </nav>
 
-      <Palette open={palette} onClose={() => setPalette(false)} symbols={viewSyms} onSymbol={pick} onPanel={setPanel} onRange={setRange} />
+      {(alertError || (signedIn && !dismissed && (returned || syncing || synced || alerts.length || syncError))) && (
+        <div role="status" style={{ position: 'fixed', bottom: 74, left: 12, maxWidth: 'min(360px, 90vw)', background: 'var(--raised)', padding: 12, border: '1px solid var(--line3)', borderRadius: 8, zIndex: 45, fontSize: 13 }}>
+          {alertError || (syncing ? 'Syncing alerts…' : returned && !alerts.length && !syncError && !synced ? 'Signed in. Your alerts are up to date.' : `${synced} synced · ${alerts.length} pending on this browser. ${syncError}`)}
+          {!syncing && signedIn && (alerts.length > 0 || syncError) && <button className="btn mi-action" onClick={() => { setAlertError(null); setRetry(v => v + 1); }}>Retry sync</button>}
+          {!syncing && <button className="btn mi-action" aria-label="Dismiss message" onClick={() => { setAlertError(null); setDismissed(true); setReturned(false); }}>×</button>}
+        </div>
+      )}
+      <Palette open={palette} onClose={() => setPalette(false)} symbols={viewSyms} onSymbol={openChart} onPanel={setPanel} onRange={setRange} />
     </div>
   );
 }
