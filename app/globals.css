@@ -42,6 +42,9 @@ input::placeholder { color: #8b929c; }
 .mi-ranges { display: flex; gap: 2px; overflow-x: auto; }
 .mi-internals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0 24px 28px; align-items: start; }
 @container (min-width: 980px) { .mi-internals { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); } }
+/* Learn: explanation beside observations when there is room */
+.mi-learn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@container (min-width: 980px) { .mi-learn { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
 @keyframes mi-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @keyframes mi-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
 .mi-skel { background: linear-gradient(90deg, #16191d 0, #1f2328 50%, #16191d 100%); background-size: 800px 100%; animation: mi-shimmer 1.2s linear infinite; border-radius: 6px; }

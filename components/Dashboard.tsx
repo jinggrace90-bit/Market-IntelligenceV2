@@ -9,6 +9,7 @@ import { RANGES, type RangeId } from '@/lib/ranges';
 import type { AccountState, ChartResponse, InitialData, Inst, Quote, QuoteResponse } from '@/lib/types';
 import Chart, { type ChartState } from './Chart';
 import { Ago, useNow } from './hooks';
+import Learn from './Learn';
 import Palette, { PANELS, type PanelId } from './Palette';
 import { AlertsPanel, CalendarPanel, EarningsPanel, NewsPanel, WatchlistPanel, nextEvent, type AlertRule } from './Panels';
 import Sectors, { type SectorState } from './Sectors';
@@ -512,6 +513,8 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
         </section>
 
         <Chart inst={inst} quote={quote} range={range} onRange={setRange} state={mounted ? chart : { ...chart, loading: true }} onRetry={() => setChartTick((t) => t + 1)} />
+
+        {mounted && <Learn inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={pick} />}
 
         {sectorShow && mounted && <Sectors inst={inst} range={range} state={sectors} isUsIndex={isUsIndex} onPick={pick} />}
         {sectorNA && <p style={{ margin: '0 24px 28px', padding: '12px 16px', border: '1px dashed var(--line3)', borderRadius: 10, fontSize: 13, color: 'var(--soft)' }}>Hong Kong sector breakdown isn’t available yet — US sectors only in v1.</p>}
