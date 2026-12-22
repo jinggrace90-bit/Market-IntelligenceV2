@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { authConfigured, sessionUser } from '@/lib/session';
+import { authConfigured, authMissing, sessionUser } from '@/lib/session';
 import { telegramConfigured } from '@/lib/sources/telegram';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   const enabled = authConfigured();
   const u = enabled ? await sessionUser(req) : null;
   return NextResponse.json(
-    { enabled, telegramEnabled: telegramConfigured(), user: u ? { email: u.email, telegram: u.telegram_chat_id != null } : null },
+    { enabled, ...(enabled ? {} : { missing: authMissing() }), telegramEnabled: telegramConfigured(), user: u ? { email: u.email, telegram: u.telegram_chat_id != null } : null },
     { headers: NO_STORE },
   );
 }
