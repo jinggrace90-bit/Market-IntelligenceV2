@@ -137,7 +137,7 @@ input::placeholder { color: #8b929c; }
   .mi-chartsec { padding: 4px 16px 20px !important; }
   .mi-charthead { gap: 0 8px !important; flex-wrap: nowrap; position: relative; padding-bottom: 46px; }
   .mi-chartctl { flex-wrap: nowrap !important; }
-  .mi-ranges { position: absolute; left: 0; right: 0; bottom: 0; }
+  .mi-ranges { position: absolute; left: 0; right: 0; bottom: 0; gap: 0; scrollbar-width: none; } /* 8 x 40px fits 328px */
   .mi-ranges button { flex: 1 0 40px; min-width: 40px !important; padding: 0 !important; }
   .mi-types button { width: 44px; justify-content: center; }
   .mi-stage > p, .mi-learnbox, .mi-internals { margin-left: 16px !important; margin-right: 16px !important; }

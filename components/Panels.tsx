@@ -194,12 +194,12 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
               </div>
             );
           })}
+        </div>
           {rows.length === 0 && (
             <p style={{ margin: 0, padding: '28px 16px', color: 'var(--soft)' }}>
               {events.length === 0 ? 'No calendar data yet. It fills in after the calendar job runs.' : selDay === 0 || selDay === 6 ? 'Weekend — no scheduled releases.' : 'No events at this impact level.'}
             </p>
           )}
-        </div>
       </div>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
         {events[0]?.source ?? 'Economic calendar'} · times in {tzLabel} · Fcst = forecast, Prior = previous reading{hasActual ? '' : ' · this source does not provide actual results'}
