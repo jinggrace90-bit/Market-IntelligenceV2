@@ -9,7 +9,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const view = (a: store.AlertRow) => ({
   id: a.id, sym: a.sym, y: a.y, cond: a.cond, val: a.val,
-  triggered_at: a.triggered_at, triggered_price: a.triggered_price, triggered_asof: a.triggered_asof, notified: a.notified,
+  triggered_at: a.triggered_at, triggered_price: a.triggered_price, triggered_asof: a.triggered_asof,
+  // Rows fired by the previous version have no delivery state: derive it.
+  delivery: a.delivery ?? (!a.triggered_at ? null : a.notified === true ? 'sent' : a.notified === false ? 'failed' : 'unknown'),
 });
 
 export async function GET(req: NextRequest) {
