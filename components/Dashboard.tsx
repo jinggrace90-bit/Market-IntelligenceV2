@@ -541,7 +541,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
             {panel === 'watch' && <WatchlistPanel list={list} addedIds={new Set(added.map((a) => a.id))} quotes={quotes} currentId={inst.id} onPick={pick} onAdd={addInst} onRemove={removeInst} />}
             {panel === 'cal' && <CalendarPanel events={initial.events} />}
             {panel === 'earn' && <EarningsPanel earnings={initial.earnings} myIds={new Set(list.map((x) => x.id))} currentId={inst.id} onPick={viewSymbol} />}
-            {panel === 'news' && <NewsPanel news={initial.news} />}
+            {panel === 'news' && <NewsPanel news={initial.news} account={account} />}
             {panel === 'alerts' && <AlertsPanel inst={inst} price={price} alerts={shownAlerts} priceOf={(id) => ({ price: quotes[id]?.price ?? null, dp: allInsts.find((x) => x.id === id)?.dp ?? 2 })} account={account} error={alertError} onCreate={createAlert} onDelete={deleteAlert} onRefreshAccount={refreshAccount} onSignOut={signOut} />}
           </aside>
         </>

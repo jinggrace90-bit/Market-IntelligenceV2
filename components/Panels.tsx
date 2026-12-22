@@ -249,7 +249,7 @@ export function nextEvent(events: EconEvent[], now: number): { name: string; whe
 interface AiRead { ai_tone: string; ai_impact: string; ai_summary: string; tickers: string[] }
 type AiState = { status: 'loading' } | { status: 'error'; message: string };
 
-export function NewsPanel({ news }: { news: NewsItem[] }) {
+export function NewsPanel({ news, account }: { news: NewsItem[]; account: AccountState }) {
   const [filter, setFilter] = useState<'all' | 'macro'>('all');
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [reads, setReads] = useState<Record<number, AiRead>>({}); // results fetched in this session
@@ -303,12 +303,19 @@ export function NewsPanel({ news }: { news: NewsItem[] }) {
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {account.user ? (
                       <button onClick={() => analyze(n.id)} disabled={st?.status === 'loading'} className="btn"
                         style={{ alignSelf: 'flex-start', height: 32, padding: '0 14px', borderRadius: 6, border: '1px solid var(--line4)', background: 'var(--panel)', color: 'var(--fg)', fontSize: 13, cursor: st?.status === 'loading' ? 'default' : 'pointer' }}>
                         {st?.status === 'loading' ? 'Analyzing…' : 'Analyze with AI'}
                       </button>
+                      ) : account.enabled ? (
+                        <a href="/api/auth/google" className="btn" style={{ ...linkBtn, alignSelf: 'flex-start', height: 32 }}>Sign in to analyze with AI</a>
+                      ) : null}
                       <span style={{ fontSize: 12, color: st?.status === 'error' ? AMBER : 'var(--muted)' }} role={st?.status === 'error' ? 'alert' : undefined}>
-                        {st?.status === 'error' ? st.message : 'Sends this headline to Groq, an AI service. Free but limited; the result is saved and shared.'}
+                        {st?.status === 'error' ? st.message
+                          : account.user ? 'Sends this headline to Groq, an AI service. Free but limited; the result is saved and shared.'
+                          : account.enabled ? 'AI analysis needs an account. Results already generated are visible to everyone.'
+                          : account.loaded ? 'AI analysis needs sign-in, which is not set up on this site.' : ''}
                       </span>
                     </div>
                   )}
@@ -325,7 +332,7 @@ export function NewsPanel({ news }: { news: NewsItem[] }) {
         )}
       </ul>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
-        RSS · CNBC, Investing.com, MarketWatch, FT · refreshed every 10 min · AI runs only when you click “Analyze with AI”
+        RSS · CNBC, Investing.com, MarketWatch, FT · refreshed every 10 min · AI runs only when a signed-in user clicks “Analyze with AI”
       </p>
     </>
   );
