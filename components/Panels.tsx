@@ -1,9 +1,8 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { AMBER, colorOf, DOWN, fmt, hhmm, inMin, pctStr, UP } from '@/lib/format';
-import { instFromHit } from '@/lib/client';
-import { ALL_STATIC, GROUPS } from '@/lib/instruments';
-import type { SearchHit } from '@/lib/sources/yahoo-types';
+import { useSymbolSearch } from './useSymbolSearch';
+import { displaySymbol, GROUPS } from '@/lib/instruments';
 import type { AccountState, EarningsEvent, EconEvent, Inst, NewsItem, Quote } from '@/lib/types';
 import { Ago, useNow } from './hooks';
 
@@ -19,44 +18,14 @@ interface WatchProps {
   addedIds: Set<string>;
   quotes: Record<string, Quote>;
   currentId: string;
-  onPick: (id: string) => void;
+  onPick: (inst: Inst) => void;
   onAdd: (inst: Inst) => void;
   onRemove: (id: string) => void;
 }
 
 export function WatchlistPanel({ list, addedIds, quotes, currentId, onPick, onAdd, onRemove }: WatchProps) {
   const [query, setQuery] = useState('');
-  const [remote, setRemote] = useState<SearchHit[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchFailed, setSearchFailed] = useState(false);
-  const qq = query.trim();
-
-  useEffect(() => {
-    if (!qq) { setRemote([]); setSearchFailed(false); return; }
-    setSearching(true);
-    const ac = new AbortController();
-    const t = setTimeout(async () => {
-      try {
-        const r = await fetch(`/api/search?q=${encodeURIComponent(qq)}`, { signal: ac.signal });
-        const j = await r.json();
-        setRemote(j.results ?? []);
-        setSearchFailed(!r.ok);
-      } catch (e) {
-        if ((e as Error).name !== 'AbortError') setSearchFailed(true);
-      }
-      setSearching(false);
-    }, 250);
-    return () => { clearTimeout(t); ac.abort(); };
-  }, [qq]);
-
-  const results: Inst[] = useMemo(() => {
-    if (!qq) return [];
-    const s = qq.toLowerCase();
-    const local = ALL_STATIC.filter((x) => x.id.toLowerCase().includes(s) || x.name.toLowerCase().includes(s) || x.y.toLowerCase().includes(s));
-    const seen = new Set(local.map((x) => x.id));
-    const rem = remote.filter((h) => !seen.has(h.symbol)).map(instFromHit);
-    return [...local, ...rem].slice(0, 10);
-  }, [qq, remote]);
+  const { qq, results, searching, searchFailed } = useSymbolSearch(query, list);
 
   return (
     <>
@@ -72,11 +41,11 @@ export function WatchlistPanel({ list, addedIds, quotes, currentId, onPick, onAd
               const inList = list.some((y) => y.id === x.id);
               return (
                 <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 4px 4px 12px', borderRadius: 8 }}>
-                  <button onClick={() => onPick(x.id)} className="btn" style={{ flexGrow: 1, minWidth: 0, minHeight: 44, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, background: 'none', border: 'none', color: 'var(--fg)', textAlign: 'left', padding: 0 }}>
-                    <span style={{ fontSize: 14, fontWeight: 500 }}>{x.id}</span>
+                  <button onClick={() => onPick(x)} className="btn" style={{ flexGrow: 1, minWidth: 0, minHeight: 44, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, background: 'none', border: 'none', color: 'var(--fg)', textAlign: 'left', padding: 0 }}>
+                    <span style={{ fontSize: 14, fontWeight: 500 }}>{displaySymbol(x.id)}</span>
                     <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.name} · {x.exch || x.kind}</span>
                   </button>
-                  <button onClick={() => { onAdd(x); setQuery(''); }} disabled={inList} aria-label={inList ? `${x.id} is already in your watchlist` : `Add ${x.id} to watchlist`}
+                  <button onClick={() => { onAdd(x); setQuery(''); }} disabled={inList} aria-label={inList ? `${displaySymbol(x.id)} is already in your watchlist` : `Add ${displaySymbol(x.id)} to watchlist`}
                     style={{ height: 32, padding: '0 12px', borderRadius: 6, border: `1px solid ${inList ? 'var(--line2)' : 'var(--line4)'}`, background: 'none', color: inList ? 'var(--muted)' : 'var(--fg)', fontSize: 13, cursor: inList ? 'default' : 'pointer' }}>
                     {inList ? 'In list' : 'Add'}
                   </button>
@@ -99,17 +68,17 @@ export function WatchlistPanel({ list, addedIds, quotes, currentId, onPick, onAd
                       const q = quotes[x.id], sel = x.id === currentId;
                       return (
                         <li key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                          <button onClick={() => onPick(x.id)} aria-current={sel} className="btn"
+                          <button onClick={() => onPick(x)} aria-current={sel} className="btn"
                             style={{ flexGrow: 1, minWidth: 0, height: 44, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 92px 72px', gap: 8, alignItems: 'center', padding: '0 12px', background: sel ? 'var(--line)' : 'transparent', border: 'none', borderRadius: 8, color: 'var(--fg)', textAlign: 'left' }}>
                             <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                              <span style={{ fontSize: 13, fontWeight: 500 }}>{x.id}</span>
+                              <span style={{ fontSize: 13, fontWeight: 500 }}>{displaySymbol(x.id)}</span>
                               <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{x.name}</span>
                             </span>
                             <span className="num" style={{ fontSize: 13, textAlign: 'right' }}>{q ? fmt(q.price, x.dp) : '—'}</span>
                             <span className="num" style={{ fontSize: 13, textAlign: 'right', color: q ? colorOf(q.change) : 'var(--muted)' }}>{q ? pctStr(q.changePct) : '—'}</span>
                           </button>
                           {addedIds.has(x.id) && (
-                            <button onClick={() => onRemove(x.id)} aria-label={`Remove ${x.id} from watchlist`} className="btn" style={{ width: 36, height: 36, flexShrink: 0, border: 'none', background: 'none', borderRadius: 6, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{xIcon}</button>
+                            <button onClick={() => onRemove(x.id)} aria-label={`Remove ${displaySymbol(x.id)} from watchlist`} className="btn" style={{ width: 36, height: 36, flexShrink: 0, border: 'none', background: 'none', borderRadius: 6, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{xIcon}</button>
                           )}
                         </li>
                       );
@@ -360,13 +329,14 @@ interface AlertProps {
   onCreate: (r: AlertRule) => void;
   onDelete: (r: AlertRule, idx: number) => void;
   onRefreshAccount: () => void;
+  signingOut: boolean;
   onSignOut: () => void;
 }
 
 const SMALL = { fontSize: 12, lineHeight: 1.5, color: 'var(--muted)' } as const;
 const linkBtn = { height: 36, padding: '0 12px', borderRadius: 8, border: '1px solid var(--line4)', background: 'transparent', color: 'var(--fg)', fontSize: 13, display: 'inline-flex', alignItems: 'center', textDecoration: 'none' } as const;
 
-function AccountBox({ account, onRefreshAccount, onSignOut }: Pick<AlertProps, 'account' | 'onRefreshAccount' | 'onSignOut'>) {
+function AccountBox({ account, onRefreshAccount, signingOut, onSignOut }: Pick<AlertProps, 'account' | 'onRefreshAccount' | 'signingOut' | 'onSignOut'>) {
   const [tgUrl, setTgUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -406,7 +376,7 @@ function AccountBox({ account, onRefreshAccount, onSignOut }: Pick<AlertProps, '
     <div style={box}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
         <span style={{ fontSize: 13, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{account.user.email}</span>
-        <button onClick={onSignOut} className="btn" style={{ ...linkBtn, height: 32, flexShrink: 0 }}>Sign out</button>
+        <button disabled={signingOut} onClick={onSignOut} className="btn" style={{ ...linkBtn, height: 32, flexShrink: 0 }}>{signingOut ? 'Signing out…' : 'Sign out'}</button>
       </div>
       {account.telegramEnabled ? (
         linked ? (
@@ -450,16 +420,16 @@ function stateOf(a: AlertRule, hit: boolean, user: boolean): { text: string; col
   return { text: user ? 'Watching (checked every 5 min)' : 'Watching', color: 'var(--muted)' };
 }
 
-export function AlertsPanel({ inst, price, alerts, priceOf, account, error, onCreate, onDelete, onRefreshAccount, onSignOut }: AlertProps) {
+export function AlertsPanel({ inst, price, alerts, priceOf, account, error, onCreate, onDelete, onRefreshAccount, signingOut, onSignOut }: AlertProps) {
   const [cond, setCond] = useState<'above' | 'below'>('above');
   const [val, setVal] = useState('');
   const dflt = price == null ? '' : fmt(price * (cond === 'above' ? 1.01 : 0.99), inst.dp).replace(/,/g, '');
   const signedIn = !!account.user;
   return (
     <>
-      <div style={{ paddingTop: 16 }}><AccountBox account={account} onRefreshAccount={onRefreshAccount} onSignOut={onSignOut} /></div>
+      <div style={{ paddingTop: 16 }}><AccountBox account={account} onRefreshAccount={onRefreshAccount} signingOut={signingOut} onSignOut={onSignOut} /><p style={{ ...SMALL, marginInline: 16 }}>When signed in, alerts sync across devices. Your watchlist stays in this browser.</p></div>
       <form onSubmit={(e) => { e.preventDefault(); const v = parseFloat(val === '' ? dflt : val); if (!isFinite(v)) return; onCreate({ sym: inst.id, y: inst.y, cond, val: v }); setVal(''); }} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16 }}>
-        <div style={{ fontSize: 13, color: 'var(--soft)' }}>Alert me when <strong style={{ color: 'var(--fg)' }}>{inst.id}</strong> is</div>
+        <div style={{ fontSize: 13, color: 'var(--soft)' }}>Alert me when <strong style={{ color: 'var(--fg)' }}>{displaySymbol(inst.id)}</strong> is</div>
         <div role="group" aria-label="Condition" style={{ display: 'flex', gap: 6 }}>
           {(['above', 'below'] as const).map((c) => (
             <button type="button" key={c} onClick={() => setCond(c)} aria-pressed={cond === c} className="btn"
@@ -468,7 +438,7 @@ export function AlertsPanel({ inst, price, alerts, priceOf, account, error, onCr
             </button>
           ))}
         </div>
-        <label htmlFor="mi-alert-val" style={{ fontSize: 12, color: 'var(--muted)' }}>Price ({inst.id} now {price == null ? '—' : fmt(price, inst.dp)})</label>
+        <label htmlFor="mi-alert-val" style={{ fontSize: 12, color: 'var(--muted)' }}>Price ({displaySymbol(inst.id)} now {price == null ? '—' : fmt(price, inst.dp)})</label>
         <input id="mi-alert-val" type="number" step="any" value={val === '' ? dflt : val} onChange={(e) => setVal(e.target.value)} className="num" style={{ height: 40, padding: '0 12px', background: 'var(--bg)', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 15 }} />
         <button type="submit" className="btn" style={{ height: 44, borderRadius: 8, border: 'none', background: 'var(--fg)', color: 'var(--bg)', fontSize: 14, fontWeight: 600 }}>Create alert</button>
         {error && <span role="alert" style={{ ...SMALL, color: AMBER }}>{error}</span>}
@@ -483,10 +453,10 @@ export function AlertsPanel({ inst, price, alerts, priceOf, account, error, onCr
             return (
               <li key={a.id ?? idx} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 8px 12px 16px', borderBottom: '1px solid #1d2126' }}>
                 <span style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span className="num" style={{ fontSize: 14 }}>{a.sym} {a.cond === 'above' ? '≥' : '≤'} {fmt(a.val, dp)}</span>
+                  <span className="num" style={{ fontSize: 14 }}>{displaySymbol(a.sym)} {a.cond === 'above' ? '≥' : '≤'} {fmt(a.val, dp)}</span>
                   <span style={{ fontSize: 12, color: st.color }}>{st.text}{!a.triggered_at && <> · now {p == null ? '—' : fmt(p, dp)}</>}</span>
                 </span>
-                <button onClick={() => onDelete(a, idx)} aria-label={`Delete alert ${a.sym}`} className="btn" style={{ width: 36, height: 36, border: 'none', background: 'none', borderRadius: 6, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{xIcon}</button>
+                <button onClick={() => onDelete(a, idx)} aria-label={`Delete alert ${displaySymbol(a.sym)}`} className="btn" style={{ width: 36, height: 36, border: 'none', background: 'none', borderRadius: 6, color: 'var(--muted)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{xIcon}</button>
               </li>
             );
           })}

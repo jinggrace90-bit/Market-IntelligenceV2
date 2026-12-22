@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
     const user = await store.upsertUser(who.sub, who.email);
     const token = signSession(user.id);
     if (!token) return done(req, '/?login=failed');
-    const res = done(req, '/');
+    const res = done(req, '/?login=ok');
     res.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: req.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 86400 });
     return res;
   } catch (e) {

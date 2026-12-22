@@ -63,3 +63,13 @@ input::placeholder { color: #8b929c; }
   .mi-hide-sm { display: none; }
   .mi-bigprice { font-size: 44px !important; }
 }
+
+.mi-action {
+  margin: 4px;
+  padding: 6px 10px;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--line4);
+  border-radius: 6px;
+  font-size: 13px;
+}
