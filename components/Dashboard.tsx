@@ -8,13 +8,17 @@ import { displaySymbol, ALL_STATIC, BASE, CORE_SYMBOLS, TAPE, US_INDEX } from '@
 import { RANGES, type RangeId } from '@/lib/ranges';
 import type { AccountState, ChartResponse, InitialData, Inst, Quote, QuoteResponse } from '@/lib/types';
 import Chart, { type ChartState } from './Chart';
+import { installTranslateGuard } from '@/lib/translateGuard';
 import { Ago, useNow } from './hooks';
+import Learn from './Learn';
 import Palette, { PANELS, type PanelId } from './Palette';
 import { AlertsPanel, CalendarPanel, EarningsPanel, NewsPanel, WatchlistPanel, nextEvent, type AlertRule } from './Panels';
 import { LS_ALERTS, syncAlerts } from './syncAlerts';
 import Sectors, { type SectorState } from './Sectors';
 
-const LS_WATCH = 'mi.watchlist.v2', LS_PW = 'mi.panelW.v1';
+installTranslateGuard(); // must run before the first update
+
+const LS_LEARN = 'mi.learn.open.v1', LS_WATCH = 'mi.watchlist.v2', LS_PW = 'mi.panelW.v1';
 const PW_DEFAULT = 400, PW_MIN = 320;
 const ICONS: Record<PanelId, string> = {
   watch: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
@@ -42,6 +46,8 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   const [serverAlerts, setServerAlerts] = useState<AlertRule[]>([]); // signed in: alerts kept on the server
   const [alertError, setAlertError] = useState<string | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [learnOpen, setLearnOpen] = useState(true);
+  const learnBtn = useRef<HTMLButtonElement>(null);
   const [palette, setPalette] = useState(false);
   const [mac, setMac] = useState(false);
 
@@ -63,6 +69,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   useEffect(() => {
     setMounted(true);
     setAdded(lsGet<Inst[]>(LS_WATCH, []));
+    setLearnOpen(lsGet<boolean>(LS_LEARN, true));
     setPanelWs(lsGet<Record<string, number>>(LS_PW, {}));
     setAlerts(lsGet<AlertRule[]>(LS_ALERTS, []));
     setMac(/Mac|iPhone|iPad/.test(navigator.platform + navigator.userAgent));
@@ -245,6 +252,15 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     pick(x.id);
     if (vw < 1024) setPanel(null);
   };
+  /** Open the lesson; where it sits below the chart (narrow windows), also bring it into view. */
+  const showLearn = () => {
+    setLearnOpen(true); lsSet(LS_LEARN, true);
+    requestAnimationFrame(() => {
+      document.getElementById('mi-learnbox')?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      document.getElementById('mi-learn-h')?.focus({ preventScroll: true });
+    });
+  };
+  const closeLearn = () => { setLearnOpen(false); lsSet(LS_LEARN, false); requestAnimationFrame(() => learnBtn.current?.focus()); };
   const togglePanel = useCallback((p: PanelId) => setPanel((cur) => (cur === p ? null : p)), []);
   /** Chart any ticker, even one we have no metadata for; refine its name from Yahoo search in the background. */
   const viewSymbol = (symbol: string) => {
@@ -510,6 +526,9 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
         </nav>
 
         {/* ---------- asset summary ---------- */}
+        {/* Wide screens: the page itself never scrolls; the chart side and the lesson scroll separately. */}
+        <div className="mi-work">
+        <div className="mi-stage">
         <section aria-labelledby="mi-asset" style={{ padding: '24px 24px 8px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {loading ? (
             <>
@@ -521,7 +540,13 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
           ) : (
             <>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <h1 id="mi-asset" style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{inst.name}</h1>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 16px' }}>
+                  <h1 id="mi-asset" style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{inst.name}</h1>
+                  <button ref={learnBtn} onClick={showLearn} aria-controls="mi-learnbox" aria-expanded={learnOpen} data-open={learnOpen} className="mi-learnbtn btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }}><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14" /></svg>
+                    Read this chart
+                  </button>
+                </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', fontSize: 13, color: 'var(--soft)' }}>
                   <span className="num" style={{ color: 'var(--fg)', border: '1px solid var(--line4)', borderRadius: 6, padding: '2px 8px' }}>{displaySymbol(inst.id)}</span>
                   <span>{inst.kind}{inst.y !== displaySymbol(inst.id) && ' · ' + inst.y}</span>
@@ -561,12 +586,15 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
 
         {sectorShow && mounted && <Sectors inst={inst} range={range} state={sectors} isUsIndex={isUsIndex} onPick={pick} />}
         {sectorNA && <p style={{ margin: '0 24px 28px', padding: '12px 16px', border: '1px dashed var(--line3)', borderRadius: 10, fontSize: 13, color: 'var(--soft)' }}>Hong Kong sector breakdown isn’t available yet — US sectors only in v1.</p>}
-        <footer style={{ marginTop: 'auto', padding: '16px 24px 28px', borderTop: '1px solid var(--line)', fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' }}>
+        <footer className="mi-foot" style={{ marginTop: 'auto', padding: '16px 24px 28px', borderTop: '1px solid var(--line)', fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' }}>
           <p style={{ margin: 0 }}>
             A personal, non-commercial project. <strong style={{ color: 'var(--soft)', fontWeight: 500 }}>Not investment advice.</strong> Data can be delayed, incomplete or wrong; futures are delayed about 10 minutes.
             Sources: Yahoo Finance, CNN Fear &amp; Greed (unofficial), ForexFactory (unofficial), Eulerpool, RSS from CNBC, Investing.com, MarketWatch and FT, and AI reads from Groq (AI-generated, only when you ask for them).
           </p>
         </footer>
+        </div>
+        {mounted && <Learn open={learnOpen} onClose={closeLearn} inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={pick} />}
+        </div>
       </div>
 
       {/* ---------- side panel ---------- */}

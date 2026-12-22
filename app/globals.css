@@ -42,6 +42,46 @@ input::placeholder { color: #8b929c; }
 .mi-ranges { display: flex; gap: 2px; overflow-x: auto; }
 .mi-internals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0 24px 28px; align-items: start; }
 @container (min-width: 980px) { .mi-internals { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); } }
+/* Chart side + lesson box. Default (small screens): one column, the lesson is a box of limited height with its own scroll.
+   Cream (#e8e3d6, already used in the headline) marks the lesson: green, red and amber all carry a meaning here. */
+.mi-work { display: flex; flex-direction: column; flex: 1 0 auto; min-width: 0; }
+.mi-stage { display: contents; }
+.mi-foot { order: 1; }
+.mi-learnbox { display: flex; flex-direction: column; min-width: 0; margin: 0 24px 28px; max-height: min(70dvh, 620px); background: var(--raised); border: 1px solid #e8e3d6; border-radius: 12px; overflow: hidden; scroll-margin: 16px; animation: mi-learnin .32s ease-out; }
+.mi-learnbox[hidden] { display: none; }
+@keyframes mi-learnin { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+.mi-learnhead { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 20px; background: #e8e3d6; color: var(--bg); }
+.mi-learnhead h2 { margin: 0; font-size: 26px; line-height: 1.1; }
+.mi-learnhead .num { font-size: 12px; border: 1px solid currentColor; border-radius: 5px; padding: 1px 6px; }
+.mi-learnhead button { margin-left: auto; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: none; border-radius: 8px; background: none; color: inherit; }
+.mi-learnhead button:focus-visible { outline-color: var(--bg); outline-offset: -4px; }
+.mi-learnbtn { min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border: none; border-radius: 8px; background: #e8e3d6; color: var(--bg); font-size: 14px; font-weight: 600; }
+.mi-learnbtn:hover { background: #fff; }
+.mi-learn { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.mi-learn > * + * { border-top: 1px solid var(--line3); }
+@media (prefers-reduced-motion: reduce) { .mi-learnbox { animation: none; } }
+/* Desktop: fixed page. Below 820px of room (a wide side panel is open) the main column scrolls instead. */
+@media (min-width: 1024px) {
+  .mi { height: 100dvh; overflow: hidden; }
+  .mi-main { height: 100dvh; overflow-y: auto; scrollbar-width: thin; }
+  .mi-main > :not(.mi-work) { flex-shrink: 0; }
+  .mi-rail { grid-column: 3; }
+  @container (min-width: 820px) {
+    .mi-work { flex: 1 1 0; min-height: 380px; flex-direction: row; }
+    .mi-stage { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; container-type: inline-size; }
+    .mi-stage > * { flex-shrink: 0; }
+    .mi-learnbox { flex: 0 0 clamp(340px, 32cqw, 460px); margin: 16px 16px 16px 0; max-height: none; }
+    .mi-learn { flex: 1 1 0; overscroll-behavior: contain; }
+    .mi-learnbtn[data-open='true'] { display: none; } /* the lesson is already beside the chart */
+  }
+}
+/* Short laptop screens: tighten what sits above the chart. */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .mi-main > section[aria-labelledby='mi-read'] { padding-top: 8px !important; padding-bottom: 8px !important; }
+  #mi-read { font-size: 32px !important; }
+  .mi-stage > section[aria-labelledby='mi-asset'] { padding-top: 12px !important; gap: 8px !important; }
+  .mi-bigprice { font-size: 40px !important; }
+}
 @keyframes mi-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @keyframes mi-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
 .mi-skel { background: linear-gradient(90deg, #16191d 0, #1f2328 50%, #16191d 100%); background-size: 800px 100%; animation: mi-shimmer 1.2s linear infinite; border-radius: 6px; }

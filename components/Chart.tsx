@@ -55,6 +55,7 @@ interface Props {
 export default function Chart({ inst, quote, range, onRange, state, onRetry }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
+  const [fit, setFit] = useState<number | null>(null); // plot height that fits the fixed layout; null when the page scrolls normally
   const [hover, setHover] = useState<number | null>(null);
   const [type, setType] = useState<ChartType>('area');
 
@@ -64,10 +65,17 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const measure = () => setW(el.getBoundingClientRect().width);
+    const stage = el.closest<HTMLElement>('.mi-stage');
+    const above = el.closest('section')?.previousElementSibling; // its height changes when the quote arrives
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      setW(r.width);
+      const room = stage?.clientHeight ?? 0; // 0 when the stage is not a scroll area (small screens)
+      setFit(room ? Math.round(Math.max(200, Math.min(520, room - (r.top - stage!.getBoundingClientRect().top + stage!.scrollTop) - 100))) : null);
+    };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    [el, stage, above].forEach((x) => x && ro.observe(x));
     return () => ro.disconnect();
   }, []);
   useEffect(() => setHover(null), [inst.id, range, state.data]);
@@ -81,12 +89,14 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
   const mode: ChartType = type === 'candle' && !hasOhlc ? 'line' : type;
   const candleMode = mode === 'candle';
 
+  const chartH = fit ?? ((w || 900) < 600 ? 260 : 400);
+
   const m = useMemo(() => {
     const n = pts.length;
     if (n < 2) return null;
     const v = pts.map((p) => p[1]);
     const cw = w || 900, gutter = 72;
-    const plotW = Math.max(200, cw - gutter), plotH = cw < 600 ? 260 : 400;
+    const plotW = Math.max(200, cw - gutter), plotH = chartH;
 
     // Candles: merge neighbouring points so each candle stays at least ~6px wide.
     let cs: Candle[] = [];
@@ -121,7 +131,7 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
       return { x: X(xi), label: shortLabel(range, pts[xi][0], tz) };
     });
     return { n, K, cs, v, plotW, plotH, mn, mx, X, Y, lineD, lastY, gridD, yTicks, xTicks };
-  }, [pts, w, inst.dp, range, tz, candleMode]);
+  }, [pts, w, chartH, inst.dp, range, tz, candleMode]);
 
   const count = m ? (candleMode ? m.K : m.n) : 0; // number of hoverable positions
   // Period change: for 1D use the exchange's own day change; otherwise first→last point of the chart.
@@ -193,9 +203,9 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
       </div>
 
       <div ref={wrapRef} style={{ position: 'relative', marginTop: 8, minWidth: 0 }}>
-        {state.loading && <div className="mi-skel" aria-hidden="true" style={{ width: '100%', height: w < 600 ? 260 : 400 }} />}
+        {state.loading && <div className="mi-skel" aria-hidden="true" style={{ width: '100%', height: chartH }} />}
         {!state.loading && (state.error || !m) && (
-          <div role="alert" style={{ height: w < 600 ? 260 : 400, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, border: '1px dashed var(--line3)', borderRadius: 10, color: 'var(--soft)', fontSize: 13 }}>
+          <div role="alert" style={{ height: chartH, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, border: '1px dashed var(--line3)', borderRadius: 10, color: 'var(--soft)', fontSize: 13 }}>
             <span>{state.error ? 'Chart data is unavailable right now.' : 'Not enough data for this range.'}</span>
             {state.error && <button onClick={onRetry} className="btn" style={{ height: 32, padding: '0 14px', borderRadius: 6, border: '1px solid var(--line4)', background: 'var(--panel)', color: 'var(--fg)', fontSize: 13 }}>Retry</button>}
           </div>
