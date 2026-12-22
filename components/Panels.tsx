@@ -10,7 +10,7 @@ import { Ago, useNow } from './hooks';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const pill = (on: boolean) => ({ height: 32, padding: '0 14px', borderRadius: 16, border: `1px solid ${on ? 'var(--fg)' : 'var(--line4)'}`, background: on ? 'var(--fg)' : 'transparent', color: on ? 'var(--bg)' : 'var(--fg)', fontSize: 13, cursor: 'pointer' }) as const;
+const pill = (on: boolean) => ({ height: 32, padding: '0 14px', borderRadius: 22, border: `1px solid ${on ? 'var(--fg)' : 'var(--line4)'}`, background: on ? 'var(--fg)' : 'transparent', color: on ? 'var(--bg)' : 'var(--fg)', fontSize: 13, cursor: 'pointer' }) as const;
 const xIcon = <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' }}><path d="M17 7 7 17M7 7l10 10" /></svg>;
 
 /* ------------------------------------------------------------------ Watchlist */
@@ -142,11 +142,12 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
         {dows.map((dow, i) => {
           const dt = new Date(monday + i * 86400000), on = dow === selDay, n = byDay[i].length;
           return (
-            <button key={dow} onClick={() => setDay(dow)} aria-pressed={on} aria-label={`${DOW[dow]} ${dt.getDate()} ${MONTHS[dt.getMonth()]}${dow === todayIdx ? ', today' : ''}, ${n} events`} className="btn"
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minHeight: 60, padding: '6px 0', borderRadius: 8, background: on ? 'var(--line)' : 'transparent', border: `1px solid ${dow === todayIdx ? 'var(--line4)' : 'var(--line)'}`, color: 'var(--fg)' }}>
+            <button key={dow} onClick={() => setDay(dow)} aria-pressed={on} className="btn"
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, position: 'relative', minHeight: 60, padding: '6px 0', borderRadius: 8, background: on ? 'var(--line)' : 'transparent', border: `1px solid ${dow === todayIdx ? 'var(--line4)' : 'var(--line)'}`, color: 'var(--fg)' }}>
               <span style={{ fontSize: 12, color: 'var(--soft)' }}>{DOW[dow]}</span>
               <span className="num" style={{ fontSize: 15, fontWeight: 500 }}>{dt.getDate()}</span>
               <span className="num" style={{ fontSize: 11, color: 'var(--muted)' }}>{n || '—'}</span>
+              <span className="sr-only">{` events, ${MONTHS[dt.getMonth()]}${dow === todayIdx ? ', today' : ''}`}</span>
             </button>
           );
         })}
@@ -156,7 +157,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
           <button key={k} onClick={() => setImpact(k)} aria-pressed={impact === k} style={pill(impact === k)}>{label}</button>
         ))}
       </div>
-      <div role="table" aria-label={`Economic events, ${DOW[selDay]}`} style={{ flexGrow: 1, overflowY: 'auto', fontSize: 13 }}>
+      <div role="table" tabIndex={0} aria-label={`Economic events, ${DOW[selDay]}`} style={{ flexGrow: 1, overflowY: 'auto', fontSize: 13 }}>
         <div role="rowgroup" style={{ position: 'sticky', top: 0, background: 'var(--raised)' }}>
           <div role="row" className="mi-evhead" style={{ display: 'grid', gridTemplateColumns: '64px minmax(0,1fr) 58px 58px 58px', gap: 8, padding: '8px 16px', fontSize: 12, color: 'var(--soft)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
             <span role="columnheader">Time</span><span role="columnheader">Event</span>
@@ -178,7 +179,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
             const act = e.actual || (hasActual ? '—' : 'Not provided');
             const lit = AMBER, dim = '#3a4048';
             return (
-              <div key={e.id} role="row" className="mi-evrow" style={{ display: 'grid', gridTemplateColumns: '64px minmax(0,1fr) 58px 58px 58px', columnGap: 8, rowGap: 6, alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid #1d2126', opacity: past && !e.actual ? 0.7 : 1 }}>
+              <div key={e.id} role="row" className="mi-evrow" style={{ display: 'grid', gridTemplateColumns: '64px minmax(0,1fr) 58px 58px 58px', columnGap: 8, rowGap: 6, alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid #1d2126', opacity: past && !e.actual ? 0.82 : 1 }}>
                 <span role="cell" className="num mi-evtime" style={{ gridRow: '1 / 3', alignSelf: 'start', color: 'var(--soft)' }}>{hhmm(tMin)}{soon && <span style={{ display: 'block', fontSize: 11, color: AMBER, whiteSpace: 'nowrap' }}>{inMin(diff)}</span>}</span>
                 <span role="cell" className="mi-evname" title={e.name} style={{ gridColumn: '2 / 6', fontSize: 14, lineHeight: 1.35 }}>{e.name}</span>
                 <span role="cell" className="mi-evmeta" style={{ gridColumn: 2, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -463,7 +464,7 @@ export function AlertsPanel({ inst, price, alerts, priceOf, account, error, onCr
         <button type="submit" className="btn" style={{ height: 44, borderRadius: 8, border: 'none', background: 'var(--fg)', color: 'var(--bg)', fontSize: 14, fontWeight: 600 }}>Create alert</button>
         {error && <span role="alert" style={{ ...SMALL, color: AMBER }}>{error}</span>}
       </form>
-      <div style={{ flexGrow: 1, overflowY: 'auto', borderTop: '1px solid var(--line)' }}>
+      <div role="region" aria-label="Your alerts" tabIndex={0} style={{ flexGrow: 1, overflowY: 'auto', borderTop: '1px solid var(--line)' }}>
         {alerts.length === 0 && <p style={{ margin: 0, padding: '20px 16px', fontSize: 13, lineHeight: 1.5, color: 'var(--soft)' }}>No alerts yet.{signedIn ? ' Each alert fires once, then stays here as a record until you delete it.' : ' Without an account, alerts are saved in this browser only and are checked while this page is open. They don’t sync and nothing is sent.'}</p>}
         <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {alerts.map((a, idx) => {
@@ -557,15 +558,16 @@ export function EarningsPanel({ earnings, myIds, currentId, onPick }: EarnProps)
       </div>
       {!q && (
         <>
-          <div role="group" aria-label="Report day" style={{ display: 'flex', gap: 4, padding: '8px 16px 10px', overflowX: 'auto', scrollbarWidth: 'thin' }}>
+          <div role="group" aria-label="Report day" style={{ display: 'flex', flexShrink: 0, gap: 4, padding: '8px 16px 10px', overflowX: 'auto', scrollbarWidth: 'thin' }}>
             {dates.map((d) => {
               const dt = parseIso(d), on = d === selDay, n = byDate.get(d)!.length;
               return (
-                <button key={d} onClick={() => setDay(d)} aria-pressed={on} aria-label={`${DOW[dt.getDay()]} ${dt.getDate()} ${MONTHS[dt.getMonth()]}${d === today ? ', today' : ''}, ${n} reports`} className="btn"
-                  style={{ flex: '0 0 auto', minWidth: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minHeight: 60, padding: '6px 4px', borderRadius: 8, background: on ? 'var(--line)' : 'transparent', border: `1px solid ${d === today ? 'var(--line4)' : 'var(--line)'}`, color: 'var(--fg)' }}>
+                <button key={d} onClick={() => setDay(d)} aria-pressed={on} className="btn"
+                  style={{ flex: '0 0 auto', minWidth: 52, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, position: 'relative', minHeight: 60, padding: '6px 4px', borderRadius: 8, background: on ? 'var(--line)' : 'transparent', border: `1px solid ${d === today ? 'var(--line4)' : 'var(--line)'}`, color: 'var(--fg)' }}>
                   <span style={{ fontSize: 12, color: 'var(--soft)' }}>{DOW[dt.getDay()]}</span>
                   <span className="num" style={{ fontSize: 15, fontWeight: 500 }}>{dt.getDate()}</span>
                   <span className="num" style={{ fontSize: 11, color: 'var(--muted)' }}>{n}</span>
+                  <span className="sr-only">{` reports, ${MONTHS[dt.getMonth()]}${d === today ? ', today' : ''}`}</span>
                 </button>
               );
             })}
@@ -581,7 +583,7 @@ export function EarningsPanel({ earnings, myIds, currentId, onPick }: EarnProps)
           )}
         </>
       )}
-      <div role="table" aria-label={q ? `Earnings matching ${q}` : `Earnings reports on ${selDay ?? ''}`} style={{ flexGrow: 1, overflowY: 'auto', fontSize: 13 }}>
+      <div role="table" tabIndex={0} aria-label={q ? `Earnings matching ${q}` : `Earnings reports on ${selDay ?? ''}`} style={{ flexGrow: 1, overflowY: 'auto', fontSize: 13 }}>
         <div role="rowgroup" style={{ position: 'sticky', top: 0, background: 'var(--raised)' }}>
           <div role="row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 72px 84px', gap: 8, padding: '8px 16px', fontSize: 12, color: 'var(--soft)', borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)' }}>
             <span role="columnheader">{q ? 'Ticker · report day' : 'Ticker'}</span>
@@ -604,6 +606,7 @@ export function EarningsPanel({ earnings, myIds, currentId, onPick }: EarnProps)
               </button>
             );
           })}
+        </div>
           {rows.length === 0 && (
             <p style={{ margin: 0, padding: '28px 16px', color: 'var(--soft)', lineHeight: 1.5 }}>
               {earnings.length === 0 ? 'No earnings data yet. It fills in after the daily job runs (needs the Eulerpool key).'
@@ -613,7 +616,6 @@ export function EarningsPanel({ earnings, myIds, currentId, onPick }: EarnProps)
                 : 'Nothing matches this filter on this day.'}
             </p>
           )}
-        </div>
       </div>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, lineHeight: 1.5, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
         {earnings[0]?.source ?? 'Eulerpool'} · EPS = earnings per share, Rev = revenue, est. = analyst estimate · report day only, time of day not provided · estimates can be missing for small caps · refreshed daily · click a ticker to chart it (some non-US tickers have no Yahoo price)

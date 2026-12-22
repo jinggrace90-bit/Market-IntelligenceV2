@@ -13,8 +13,8 @@ import type { ChartResponse, EconEvent, Inst, Quote } from '@/lib/types';
 const LESSON = 'US10Y', PEER = 'NDX'; // NDX here is the Nasdaq Composite (^IXIC)
 const box = { display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, padding: '18px 20px' } as const;
 const small = { margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' } as const;
-const field = { width: '100%', minHeight: 40, padding: '9px 12px', background: 'var(--bg)', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 14, fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical' } as const;
-const button = { minHeight: 40, padding: '0 14px', borderRadius: 8, border: '1px solid var(--line4)', background: 'transparent', color: 'var(--fg)', fontSize: 13 } as const;
+const field = { width: '100%', minHeight: 44, padding: '9px 12px', background: 'var(--bg)', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 14, fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical' } as const;
+const button = { minHeight: 44, padding: '0 14px', borderRadius: 8, border: '1px solid var(--line4)', background: 'transparent', color: 'var(--fg)', fontSize: 13 } as const;
 const primary = { ...button, border: 'none', background: 'var(--fg)', color: 'var(--bg)', fontWeight: 600 } as const;
 
 const arrow = (v: number) => (v > 1e-6 ? '↑' : v < -1e-6 ? '↓' : '→');

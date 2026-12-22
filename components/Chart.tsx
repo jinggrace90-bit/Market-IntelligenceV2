@@ -144,7 +144,16 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
   const periodStr = m ? `${signed(pchg, inst.dp)} (${pctStr(pBase ? (pchg / pBase) * 100 : 0)})` : '';
   const hasHover = !!m && hover !== null && hover >= 0 && hover < count;
 
-  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
+  // Touch: a sideways drag reads the chart, an up/down swipe still scrolls the page (touch-action: pan-y; the browser then
+  // cancels the pointer). The last value stays after the finger lifts, until the next touch outside the chart.
+  const plotRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!hasHover) return;
+    const off = (e: PointerEvent) => { if (e.pointerType !== 'mouse' && !plotRef.current?.contains(e.target as Node)) setHover(null); };
+    document.addEventListener('pointerdown', off);
+    return () => document.removeEventListener('pointerdown', off);
+  }, [hasHover]);
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!m) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const f = (e.clientX - rect.left) / m.plotW;
@@ -170,12 +179,12 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
   const hovText = hov && m ? (hov.c ? `O ${fmt(hov.c.o, inst.dp)} H ${fmt(hov.c.h, inst.dp)} L ${fmt(hov.c.l, inst.dp)} C ${fmt(hov.c.c, inst.dp)}${unitSfx}` : fmt(m.v[hover!], inst.dp) + unitSfx) : '';
 
   return (
-    <section aria-labelledby="mi-chart-h" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', padding: '8px 24px 28px', minWidth: 0 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 }}>
+    <section aria-labelledby="mi-chart-h" className="mi-chartsec" style={{ flexGrow: 1, display: 'flex', flexDirection: 'column', padding: '8px 24px 28px', minWidth: 0 }}>
+      <div className="mi-charthead" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 }}>
         <h2 id="mi-chart-h" style={{ margin: 0, display: 'flex', alignItems: 'baseline', gap: 10, fontSize: 13, fontWeight: 400, color: 'var(--muted)' }}>
           {rangeName} <span className="num" style={{ fontSize: 14, fontWeight: 500, color: lineColor }}>{periodStr}</span>
         </h2>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 }}>
+        <div className="mi-chartctl" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <div role="group" aria-label="Chart range" className="mi-ranges">
             {RANGES.map((r, i) => {
               const on = r.id === range;
@@ -187,11 +196,11 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
               );
             })}
           </div>
-          <div role="group" aria-label="Chart type" style={{ display: 'flex', border: '1px solid var(--line4)', borderRadius: 6, overflow: 'hidden' }}>
+          <div role="group" aria-label="Chart type" className="mi-types" style={{ display: 'flex', border: '1px solid var(--line4)', borderRadius: 6, overflow: 'hidden' }}>
             {TYPES.map((t) => {
               const on = type === t.id;
               return (
-                <button key={t.id} onClick={() => chooseType(t.id)} aria-pressed={on} title={t.id === 'candle' && !hasOhlc && pts.length ? 'Candles need open/high/low data, not available for this copy' : t.label} className="btn"
+                <button key={t.id} onClick={() => chooseType(t.id)} aria-pressed={on} aria-label={t.label} title={t.id === 'candle' && !hasOhlc && pts.length ? 'Candles need open/high/low data, not available for this copy' : t.label} className="btn"
                   style={{ height: 34, padding: '0 10px', display: 'flex', alignItems: 'center', gap: 6, border: 'none', background: on ? 'var(--line)' : 'transparent', color: on ? 'var(--fg)' : 'var(--soft)', fontSize: 13 }}>
                   <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" style={{ fill: t.id === 'area' ? 'currentColor' : 'none', fillOpacity: t.id === 'area' ? 0.18 : 0, stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' }}><path d={t.icon} /></svg>
                   <span className="mi-hide-sm">{t.label}</span>
@@ -212,9 +221,9 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
         )}
         {!state.loading && m && (
           <>
-            <div tabIndex={0} role="img" aria-keyshortcuts="ArrowLeft ArrowRight Home End" onKeyDown={onKey} onMouseMove={onMove} onMouseLeave={() => setHover(null)} onBlur={() => setHover(null)}
+            <div ref={plotRef} tabIndex={0} role="img" aria-keyshortcuts="ArrowLeft ArrowRight Home End" onKeyDown={onKey} onPointerDown={onMove} onPointerMove={onMove} onPointerCancel={() => setHover(null)} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHover(null); }} onBlur={() => setHover(null)}
               aria-label={`${inst.name} ${rangeName.toLowerCase()}, ${candleMode ? 'candlestick' : mode} chart: from ${fmt(m.v[0], inst.dp)} to ${fmt(m.v[m.n - 1], inst.dp)}${unitSfx}, low ${fmt(m.mn, inst.dp)}, high ${fmt(m.mx, inst.dp)}. Use arrow keys to read values.`}
-              style={{ position: 'relative', height: m.plotH, cursor: 'crosshair', borderRadius: 4 }}>
+              style={{ position: 'relative', height: m.plotH, cursor: 'crosshair', borderRadius: 4, touchAction: 'pan-y pinch-zoom', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}>
               <svg width={m.plotW} height={m.plotH} style={{ position: 'absolute', left: 0, top: 0, overflow: 'visible' }} aria-hidden="true">
                 <path d={m.gridD} style={{ fill: 'none', stroke: '#1d2126', strokeWidth: 1 }} />
                 {mode === 'area' && <path d={`${m.lineD}L${m.plotW} ${m.plotH}L0 ${m.plotH}Z`} fill={pchg >= 0 ? 'rgba(63,207,142,.07)' : 'rgba(242,96,107,.07)'} />}
@@ -264,7 +273,8 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
 
       <p style={{ margin: '14px 0 0', fontSize: 12, color: 'var(--muted)' }}>
         {state.data ? <>Chart: {state.data.source}{state.data.stale ? ' · saved copy, live feed unavailable' : ''} · last point {longLabel(range, state.data.points[state.data.points.length - 1][0], tz)}.{type === 'candle' && !hasOhlc && pts.length > 1 ? ' Candles unavailable for this copy, showing a line.' : ''}{' '}</> : null}
-        Keyboard: <kbd className="num">1</kbd>–<kbd className="num">8</kbd> ranges · <kbd className="num">←</kbd> <kbd className="num">→</kbd> on the chart · <kbd className="num">W</kbd> <kbd className="num">C</kbd> <kbd className="num">E</kbd> <kbd className="num">N</kbd> <kbd className="num">A</kbd> panels · <kbd className="num">Esc</kbd> close
+        <span className="mi-touchhint">Drag sideways on the chart to read dates and values; swipe up or down to scroll.</span>
+        <span className="mi-keyhint">Keyboard: <kbd className="num">1</kbd>–<kbd className="num">8</kbd> ranges · <kbd className="num">←</kbd> <kbd className="num">→</kbd> on the chart · <kbd className="num">W</kbd> <kbd className="num">C</kbd> <kbd className="num">E</kbd> <kbd className="num">N</kbd> <kbd className="num">A</kbd> panels · <kbd className="num">Esc</kbd> close</span>
       </p>
     </section>
   );

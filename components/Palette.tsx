@@ -6,12 +6,12 @@ import { RANGES, type RangeId } from '@/lib/ranges';
 import type { Inst } from '@/lib/types';
 
 export type PanelId = 'watch' | 'cal' | 'earn' | 'news' | 'alerts';
-export const PANELS: { id: PanelId; label: string; key: string }[] = [
-  { id: 'watch', label: 'Watchlist', key: 'W' },
-  { id: 'cal', label: 'Economic calendar', key: 'C' },
-  { id: 'earn', label: 'Earnings calendar', key: 'E' },
-  { id: 'news', label: 'News', key: 'N' },
-  { id: 'alerts', label: 'Price alerts', key: 'A' },
+export const PANELS: { id: PanelId; label: string; short: string; key: string }[] = [
+  { id: 'watch', label: 'Watchlist', short: 'Watchlist', key: 'W' },
+  { id: 'cal', label: 'Economic calendar', short: 'Economic', key: 'C' },
+  { id: 'earn', label: 'Earnings calendar', short: 'Earnings', key: 'E' },
+  { id: 'news', label: 'News', short: 'News', key: 'N' },
+  { id: 'alerts', label: 'Price alerts', short: 'Alerts', key: 'A' },
 ];
 
 interface Item { kind: string; title: string; sub: string; hint: string; run: () => void }
@@ -69,7 +69,7 @@ export default function Palette({ open, onClose, symbols, onSymbol, onPanel, onR
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', borderBottom: '1px solid var(--line2)' }}>
           <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" style={{ fill: 'none', stroke: 'var(--soft)', strokeWidth: 1.6, strokeLinecap: 'round', flexShrink: 0 }}><circle cx="7" cy="7" r="5" /><path d="M14 14l-3.4-3.4" /></svg>
           <input ref={inputRef} value={q} onChange={(e) => { setQ(e.target.value); setIdx(0); }} onKeyDown={onKey} role="combobox" aria-expanded="true" aria-controls="mi-pal-list" aria-activedescendant={items.length ? `mi-pal-${cur}` : undefined}
-            aria-label="Search symbols or commands" placeholder="Symbol, or a command like “calendar”" style={{ flexGrow: 1, height: 52, background: 'none', border: 'none', color: 'var(--fg)', fontSize: 16 }} />
+            aria-label="Search symbols or commands" placeholder="Search symbols or panels" style={{ flexGrow: 1, height: 52, background: 'none', border: 'none', color: 'var(--fg)', fontSize: 16 }} />
           <kbd className="num" style={{ fontSize: 12, color: 'var(--soft)', border: '1px solid var(--line4)', borderRadius: 4, padding: '1px 6px' }}>Esc</kbd>
         </div>
         <ul id="mi-pal-list" role="listbox" aria-label="Results" style={{ listStyle: 'none', margin: 0, padding: 6, maxHeight: '50vh', overflowY: 'auto' }}>
@@ -81,7 +81,7 @@ export default function Palette({ open, onClose, symbols, onSymbol, onPanel, onR
                 <span style={{ fontSize: 14 }}>{it.title}</span>
                 <span style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.sub}</span>
               </span>
-              <span className="num" style={{ fontSize: 12, color: 'var(--muted)' }}>{it.hint}</span>
+              <span className="num mi-keyhint" style={{ fontSize: 12, color: 'var(--muted)' }}>{it.hint}</span>
             </li>
           ))}
           {(searching || searchFailed) && <li role="status" style={{ padding: 12 }}>{searching ? 'Searching…' : 'Live search is unavailable. Try again later.'}</li>}

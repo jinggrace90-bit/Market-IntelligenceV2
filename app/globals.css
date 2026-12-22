@@ -105,10 +105,59 @@ input::placeholder { color: #8b929c; }
   .mi-rail { position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: 64px; flex-direction: row; justify-content: space-around; padding: 0; border-left: none; border-top: 1px solid var(--line); z-index: 50; }
   .mi-tip { display: none; }
   .mi-panel { left: 0; right: 0; top: auto; bottom: 64px; width: auto; height: 78dvh; border-left: none; border-top: 1px solid var(--line3); border-radius: 14px 14px 0 0; }
-  .mi-hide-sm { display: none; }
-  .mi-bigprice { font-size: 44px !important; }
-  #mi-read { font-size: 34px !important; }
+  .mi-hide-sm { display: none !important; }
+
+  /* First screen: one header row, one-line headline, short tape, so the chart is visible without scrolling. */
+  .mi-top { padding: 6px 16px !important; gap: 4px 8px !important; }
+  .mi-top > div:first-child + .mi-search { min-width: 44px !important; flex: 0 0 44px !important; justify-content: center !important; }
+  .mi-mood { width: 100%; height: 32px !important; padding: 0 !important; gap: 8px !important; border: none !important; }
+  .mi-mood > button { margin: -6px -14px -6px auto; }
+  .mi-readsec { padding: 6px 16px !important; gap: 4px !important; }
+  .mi-readsec > div { width: 100%; }
+  .mi-readrow { flex-wrap: nowrap !important; justify-content: space-between; }
+  #mi-read { font-size: min(26px, 6.4vw) !important; }
+  .mi-under { display: flex; flex-direction: column; gap: 16px; margin: 0 16px 24px; }
+  .mi-how { width: calc(100vw - 32px); } .mi-how li { grid-template-columns: minmax(0, 1fr) 72px 96px; gap: 10px; }
+  .mi-next { width: 100%; } .mi-next > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mi-next > .num { margin-left: auto; white-space: nowrap; }
+  .mi-tape { grid-auto-columns: max-content; scrollbar-width: none; }
+  .mi-tape button { min-width: 128px; padding: 8px 12px !important; gap: 2px !important; white-space: nowrap; }
+  .mi-tape svg { display: none; }
+  .mi-assetsec { padding: 8px 16px 0 !important; gap: 6px !important; }
+  .mi-assetsec > div { gap: 4px !important; }
+  .mi-titlerow { flex-wrap: nowrap !important; gap: 12px !important; }
+  #mi-asset { font-size: 18px !important; line-height: 1.2; }
+  .mi-learnbtn { flex-shrink: 0; padding: 0 12px; font-size: 13px; }
+  .mi-bigprice { font-size: 36px !important; } .mi-bigchg { font-size: 16px !important; }
+  .mi-chartsec { padding: 4px 16px 20px !important; }
+  .mi-charthead { gap: 0 8px !important; flex-wrap: nowrap; position: relative; padding-bottom: 46px; }
+  .mi-chartctl { flex-wrap: nowrap !important; }
+  .mi-ranges { position: absolute; left: 0; right: 0; bottom: 0; }
+  .mi-ranges button { flex: 1 0 40px; min-width: 40px !important; padding: 0 !important; }
+  .mi-types button { width: 44px; justify-content: center; }
+  .mi-stage > p, .mi-learnbox, .mi-internals { margin-left: 16px !important; margin-right: 16px !important; }
+  .mi-foot { padding: 16px 16px 24px !important; }
+  .mi-rail button { width: auto !important; flex: 1 1 0; height: 60px !important; flex-direction: column; gap: 3px; }
+  .mi-raillabel { font-size: 12px; line-height: 1; }
+
+  .mi-sr-sm { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
+@media (min-width: 600px) { .mi-only-sm { display: none !important; } }
+/* Fingers need bigger targets than a mouse; these win over the inline heights. */
+@media (max-width: 599px), (pointer: coarse) {
+  .mi button, .mi a.btn, .mi input:not([type='checkbox']), .mi summary { min-height: 44px; }
+  .mi-internals button, .mi label:has(input[type='checkbox']) { min-height: 44px !important; } /* these set a smaller min-height inline */
+  .mi button, .mi a.btn { min-width: 44px; }
+  .mi input, .mi textarea { font-size: 16px !important; } /* below 16px iOS zooms the page on focus */
+  .mi .mi-ranges button { min-width: 40px; } /* eight ranges must fit one row at 360px */
+}
+.mi-raildot { position: absolute; top: 8px; right: 8px; }
+@media (max-width: 599px) { .mi-raildot { top: 6px; right: calc(50% - 18px); } }
+.mi-touchhint { display: none; }
+@media (hover: none) and (pointer: coarse) { .mi-touchhint { display: inline; } .mi-keyhint, .mi kbd { display: none; } }
+.mi-foot { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px 32px; }
+.mi-foot h2 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--soft); }
+.mi-foot p { margin: 0; max-width: 62ch; }
 
 .mi-action {
   margin: 4px;
