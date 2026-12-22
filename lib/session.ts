@@ -19,6 +19,16 @@ export function authConfigured(): boolean {
   return !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && secret());
 }
 
+/** Names (never values) of the login settings that are missing or unusable, so a misconfiguration is easy to spot. */
+export function authMissing(): string[] {
+  const out: string[] = [];
+  if (!process.env.GOOGLE_CLIENT_ID) out.push('GOOGLE_CLIENT_ID');
+  if (!process.env.GOOGLE_CLIENT_SECRET) out.push('GOOGLE_CLIENT_SECRET');
+  if (!process.env.SESSION_SECRET) out.push('SESSION_SECRET');
+  else if (!secret()) out.push('SESSION_SECRET (set, but shorter than 32 characters)');
+  return out;
+}
+
 const mac = (key: string, body: string) => createHmac('sha256', key).update(body).digest('base64url');
 
 export function signSession(uid: string, nowMs = Date.now()): string | null {
