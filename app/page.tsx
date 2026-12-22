@@ -12,7 +12,7 @@ async function load(): Promise<InitialData> {
     const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
     const [saved, news, sentiment, events, earnings] = await Promise.all([
       store.getQuotes(),
-      store.getNews(40),
+      store.getNews(120),
       store.getSentiment(),
       store.getEvents(new Date(now - 8 * day).toISOString(), new Date(now + 9 * day).toISOString()),
       store.getEarnings(iso(now - day), iso(now + 15 * day)),

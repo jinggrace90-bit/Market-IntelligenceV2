@@ -34,3 +34,11 @@ export function inMin(d: number): string {
   if (d < 60) return 'in ' + d + 'm';
   return 'in ' + Math.floor(d / 60) + 'h ' + String(d % 60).padStart(2, '0') + 'm';
 }
+/** Direction mark, so colour is never the only signal. */
+export function dirMark(v: number): string {
+  return v > 1e-9 ? '▲' : v < -1e-9 ? '▼' : '■';
+}
+/** "21 Dec 2026, 19:59 UTC" in the visitor's own time zone. Browser only: the server's zone differs. */
+export function when(ts: number | string): string {
+  return new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+}
