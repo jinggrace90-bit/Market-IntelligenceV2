@@ -1,7 +1,8 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { lsGet, lsSet } from '@/lib/client';
 import { fmt, pctStr, signed } from '@/lib/format';
+import { displaySymbol } from '@/lib/instruments';
 import { bp, commonWindow, dayKey, eventsIn, movesAfter, NOTES_KEY, readNotes, updateNotes, type Note, type Verdict } from '@/lib/learn';
 import type { RangeId } from '@/lib/ranges';
 import type { ChartResponse, EconEvent, Inst, Quote } from '@/lib/types';
@@ -12,7 +13,7 @@ import type { ChartResponse, EconEvent, Inst, Quote } from '@/lib/types';
  */
 const LS_OPEN = 'mi.learn.open.v1';
 const LESSON = 'US10Y', PEER = 'NDX'; // NDX here is the Nasdaq Composite (^IXIC)
-const box = { display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, padding: '18px 20px', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12 } as const;
+const box = { display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, padding: '18px 20px' } as const;
 const small = { margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' } as const;
 const field = { width: '100%', minHeight: 40, padding: '9px 12px', background: 'var(--bg)', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 14, fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical' } as const;
 const button = { minHeight: 40, padding: '0 14px', borderRadius: 8, border: '1px solid var(--line4)', background: 'transparent', color: 'var(--fg)', fontSize: 13 } as const;
@@ -41,19 +42,21 @@ interface Props {
 export default function Learn(p: Props) {
   const [open, setOpen] = useState(() => lsGet<boolean>(LS_OPEN, true));
   const toggle = () => { setOpen(!open); lsSet(LS_OPEN, !open); };
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => { body.current?.scrollTo(0, 0); }, [p.inst.id]);
   return (
-    <section aria-labelledby="mi-learn-h" style={{ margin: '0 24px 28px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <h2 id="mi-learn-h" style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
+    <section aria-labelledby="mi-learn-h" className="mi-learnbox" data-open={open}>
+      <h2 id="mi-learn-h" style={{ margin: 0, padding: '6px 20px', flexShrink: 0, fontSize: 15, fontWeight: 600 }}>
         <button onClick={toggle} aria-expanded={open} aria-controls="mi-learn" className="btn" style={{ minHeight: 40, padding: 0, border: 'none', background: 'none', color: 'var(--fg)', font: 'inherit', display: 'flex', alignItems: 'center', gap: 10 }}>
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', transform: open ? 'rotate(90deg)' : undefined }}><path d="M6 3l5 5-5 5" /></svg>
-          Read this chart <span lang="zh-CN" style={{ fontWeight: 400, color: 'var(--soft)' }}>读懂这张图 · {p.inst.id}</span>
+          Read this chart <span lang="zh-CN" style={{ fontWeight: 400, color: 'var(--soft)' }}>读懂这张图 · {displaySymbol(p.inst.id)}</span>
         </button>
       </h2>
       {open && (
-        <div id="mi-learn" lang="zh-CN" className="mi-learn">
+        <div id="mi-learn" ref={body} lang="zh-CN" className="mi-learn">
           {p.inst.id === LESSON ? <Lesson {...p} /> : (
             <div style={box}>
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.7, color: 'var(--soft)' }}>{p.inst.name} 的讲解还没写，目前先从美国 10 年期国债收益率开始。你仍可以在这里记录对 {p.inst.id} 的观察。</p>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.7, color: 'var(--soft)' }}>{p.inst.name} 的讲解还没写，目前先从美国 10 年期国债收益率开始。你仍可以在这里记录对 {displaySymbol(p.inst.id)} 的观察。</p>
               <button onClick={() => p.onPick(LESSON)} className="btn" style={{ ...button, alignSelf: 'flex-start' }}>打开 US10Y 讲解</button>
             </div>
           )}
@@ -204,10 +207,10 @@ function Notes({ inst, range, quotes, onPick }: Props) {
   return (
     <div style={box}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 12px', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>我的观察 · {inst.id}</h3>
+        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>我的观察 · {displaySymbol(inst.id)}</h3>
         {notes.length > 0 && <button onClick={exportAll} className="btn" style={button}>导出全部（{notes.length}）</button>}
       </div>
-      {dueElsewhere.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 13, color: 'var(--amber)' }}>到期待复盘：{dueElsewhere.map((s) => <button key={s} onClick={() => onPick(s)} className="btn num" style={button}>{s}</button>)}</div>}
+      {dueElsewhere.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 13, color: 'var(--amber)' }}>到期待复盘：{dueElsewhere.map((s) => <button key={s} onClick={() => onPick(s)} className="btn num" style={button}>{displaySymbol(s)}</button>)}</div>}
       <details>
         <summary className="btn" style={{ fontSize: 13, lineHeight: '32px' }}>每天 10 分钟怎么练</summary>
         <ol style={{ margin: '4px 0 0', paddingLeft: 20, fontSize: 13, lineHeight: 1.8, color: 'var(--soft)' }}>

@@ -511,6 +511,9 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
         </nav>
 
         {/* ---------- asset summary ---------- */}
+        {/* Wide screens: the page itself never scrolls; the chart side and the lesson scroll separately. */}
+        <div className="mi-work">
+        <div className="mi-stage">
         <section aria-labelledby="mi-asset" style={{ padding: '24px 24px 8px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           {loading ? (
             <>
@@ -560,16 +563,17 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
 
         <Chart inst={inst} quote={quote} range={range} onRange={setRange} state={mounted ? chart : { ...chart, loading: true }} onRetry={() => setChartTick((t) => t + 1)} />
 
-        {mounted && <Learn inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={pick} />}
-
         {sectorShow && mounted && <Sectors inst={inst} range={range} state={sectors} isUsIndex={isUsIndex} onPick={pick} />}
         {sectorNA && <p style={{ margin: '0 24px 28px', padding: '12px 16px', border: '1px dashed var(--line3)', borderRadius: 10, fontSize: 13, color: 'var(--soft)' }}>Hong Kong sector breakdown isn’t available yet — US sectors only in v1.</p>}
-        <footer style={{ marginTop: 'auto', padding: '16px 24px 28px', borderTop: '1px solid var(--line)', fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' }}>
+        <footer className="mi-foot" style={{ marginTop: 'auto', padding: '16px 24px 28px', borderTop: '1px solid var(--line)', fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' }}>
           <p style={{ margin: 0 }}>
             A personal, non-commercial project. <strong style={{ color: 'var(--soft)', fontWeight: 500 }}>Not investment advice.</strong> Data can be delayed, incomplete or wrong; futures are delayed about 10 minutes.
             Sources: Yahoo Finance, CNN Fear &amp; Greed (unofficial), ForexFactory (unofficial), Eulerpool, RSS from CNBC, Investing.com, MarketWatch and FT, and AI reads from Groq (AI-generated, only when you ask for them).
           </p>
         </footer>
+        </div>
+        {mounted && <Learn inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={pick} />}
+        </div>
       </div>
 
       {/* ---------- side panel ---------- */}

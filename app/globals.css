@@ -42,9 +42,36 @@ input::placeholder { color: #8b929c; }
 .mi-ranges { display: flex; gap: 2px; overflow-x: auto; }
 .mi-internals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0 24px 28px; align-items: start; }
 @container (min-width: 980px) { .mi-internals { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); } }
-/* Learn: explanation beside observations when there is room */
-.mi-learn { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-@container (min-width: 980px) { .mi-learn { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+/* Chart side + lesson box. Default (small screens): one column, the lesson is a box of limited height with its own scroll. */
+.mi-work { display: flex; flex-direction: column; flex: 1 0 auto; min-width: 0; }
+.mi-stage { display: contents; }
+.mi-foot { order: 1; }
+.mi-learnbox { display: flex; flex-direction: column; min-width: 0; margin: 0 24px 28px; max-height: min(70dvh, 620px); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.mi-learn { min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); scrollbar-width: thin; }
+.mi-learn > * + * { border-top: 1px solid var(--line); }
+/* Desktop: fixed page. Below 960px of room (a wide side panel is open) the main column scrolls instead. */
+@media (min-width: 1024px) {
+  .mi { height: 100dvh; overflow: hidden; }
+  .mi-main { height: 100dvh; overflow-y: auto; scrollbar-width: thin; }
+  .mi-main > :not(.mi-work) { flex-shrink: 0; }
+  .mi-rail { grid-column: 3; }
+  @container (min-width: 960px) {
+    .mi-work { flex: 1 1 0; min-height: 380px; flex-direction: row; }
+    .mi-stage { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; container-type: inline-size; }
+    .mi-stage > * { flex-shrink: 0; }
+    .mi-learnbox { flex: 0 0 clamp(340px, 32cqw, 460px); margin: 16px 16px 16px 0; max-height: none; }
+    .mi-learn { flex: 1 1 0; overscroll-behavior: contain; }
+    .mi-work:has(> .mi-learnbox[data-open='false']) { flex-direction: column; }
+    .mi-learnbox[data-open='false'] { flex: 0 0 auto; margin: 0 16px 12px 24px; }
+  }
+}
+/* Short laptop screens: tighten what sits above the chart. */
+@media (min-width: 1024px) and (max-height: 820px) {
+  .mi-main > section[aria-labelledby='mi-read'] { padding-top: 8px !important; padding-bottom: 8px !important; }
+  #mi-read { font-size: 32px !important; }
+  .mi-stage > section[aria-labelledby='mi-asset'] { padding-top: 12px !important; gap: 8px !important; }
+  .mi-bigprice { font-size: 40px !important; }
+}
 @keyframes mi-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @keyframes mi-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
 .mi-skel { background: linear-gradient(90deg, #16191d 0, #1f2328 50%, #16191d 100%); background-size: 800px 100%; animation: mi-shimmer 1.2s linear infinite; border-radius: 6px; }
