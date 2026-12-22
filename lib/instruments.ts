@@ -3,7 +3,7 @@ import type { Inst } from './types';
 // Default 15 symbols (ARCHITECTURE §2). Prices are never stored here — only metadata.
 export const BASE: Inst[] = [
   { id: 'SPX', y: '^GSPC', short: 'S&P 500', name: 'S&P 500', kind: 'US index', group: 'Equities', dp: 2, unit: '', sess: 'us', driver: 'Fed speakers, CPI' },
-  { id: 'NDX', y: '^IXIC', short: 'Nasdaq', name: 'NASDAQ Composite', kind: 'US index', group: 'Equities', dp: 2, unit: '', sess: 'us', driver: 'Mega-cap earnings, 10Y' },
+  { id: 'NDX', y: '^IXIC', short: 'Nasdaq Composite', name: 'Nasdaq Composite', kind: 'US index', group: 'Equities', dp: 2, unit: '', sess: 'us', driver: 'Mega-cap earnings, 10Y' },
   { id: 'DJI', y: '^DJI', short: 'Dow', name: 'Dow Jones Industrial Average', kind: 'US index', group: 'Equities', dp: 2, unit: '', sess: 'us', driver: 'Industrials, USD' },
   { id: 'RUT', y: '^RUT', short: 'Russell', name: 'Russell 2000', kind: 'US index', group: 'Equities', dp: 2, unit: '', sess: 'us', driver: 'Rates, credit spreads' },
   { id: 'VIX', y: '^VIX', short: 'VIX', name: 'CBOE Volatility Index', kind: 'Volatility', group: 'Equities', dp: 2, unit: '', sess: 'us', driver: 'Event risk, S&P drawdowns' },
@@ -78,3 +78,6 @@ export const CORE_SYMBOLS = ALL_STATIC.map((x) => x.id);
 export function toYahoo(id: string): string {
   return findInst(id)?.y ?? id;
 }
+
+// Preserve the historical storage key for charts and alerts.
+export const displaySymbol = (id: string) => id === 'NDX' ? '^IXIC' : id;
