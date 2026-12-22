@@ -347,7 +347,7 @@ export interface AlertRule {
   val: number;
   triggered_at?: string | null;
   triggered_price?: number | null;
-  notified?: boolean | null;
+  delivery?: 'none' | 'pending' | 'sent' | 'failed' | 'blocked' | 'unknown' | null;
 }
 
 interface AlertProps {
@@ -431,10 +431,19 @@ function AccountBox({ account, onRefreshAccount, onSignOut }: Pick<AlertProps, '
   );
 }
 
+const VIA: Record<NonNullable<AlertRule['delivery']>, string> = {
+  none: '', // no Telegram linked when it fired
+  pending: ' · sending to Telegram…',
+  sent: ' · Telegram sent',
+  failed: ' · Telegram not confirmed, gave up',
+  blocked: ' · Telegram blocked: unblock the bot or reconnect',
+  unknown: ' · Telegram delivery unknown',
+};
+
 function stateOf(a: AlertRule, hit: boolean, user: boolean): { text: string; color: string } {
   if (a.triggered_at) {
     const when = new Date(a.triggered_at).toISOString().replace('T', ' ').slice(5, 16) + ' UTC';
-    const via = a.notified === true ? ' · Telegram sent' : a.notified === false ? ' · Telegram failed' : '';
+    const via = a.delivery ? VIA[a.delivery] : '';
     return { text: `Triggered ${when}${a.triggered_price != null ? ` at ${a.triggered_price}` : ''}${via}`, color: AMBER };
   }
   if (!user && hit) return { text: 'Triggered', color: AMBER };

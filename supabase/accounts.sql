@@ -22,10 +22,14 @@ create table if not exists alerts (
   triggered_at timestamptz,     -- alerts fire once; null = still watching
   triggered_price numeric,
   triggered_asof timestamptz,   -- exchange time of the quote that triggered it
-  notified boolean              -- Telegram delivered? null = not attempted (no Telegram linked)
+  notified boolean,             -- kept for older code; `delivery` is the real state
+  delivery text check (delivery in ('none', 'pending', 'sent', 'failed', 'blocked', 'unknown')), -- null = not fired yet
+  attempts smallint not null default 0,  -- Telegram sends started
+  next_attempt_at timestamptz   -- when a pending send is due; pushed ahead while one is in progress
 );
 create index if not exists alerts_user_idx on alerts (user_id);
 create index if not exists alerts_active_idx on alerts (id) where triggered_at is null;
+create index if not exists alerts_pending_idx on alerts (next_attempt_at) where delivery = 'pending';
 
 -- Same rule as schema.sql: RLS on, no policies. Only our server (service-role key) can touch these.
 alter table app_users enable row level security;

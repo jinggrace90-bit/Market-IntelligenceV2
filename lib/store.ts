@@ -15,9 +15,12 @@ export interface AiFields { ai_tone: string; ai_impact: string; ai_summary: stri
 export interface CandleRow { ts: number; c: number; o?: number; h?: number; l?: number; source?: string }
 export interface UserRow { id: string; email: string; telegram_chat_id: number | null }
 interface UserFull extends UserRow { google_sub: string; tg_link_hash: string | null; tg_link_exp: string | null }
+/** null = not fired yet. Only 'pending' is ever sent. */
+export type AlertDelivery = 'none' | 'pending' | 'sent' | 'failed' | 'blocked' | 'unknown';
 export interface AlertRow {
   id: string; user_id: string; sym: string; y: string; cond: 'above' | 'below'; val: number; created_at: string;
   triggered_at: string | null; triggered_price: number | null; triggered_asof: string | null; notified: boolean | null;
+  delivery: AlertDelivery | null; attempts: number; next_attempt_at: string | null;
 }
 export interface EarningsRowDb { symbol: string; report_date: string; eps_est: number | null; rev_est: number | null; source: string }
 
@@ -365,7 +368,7 @@ export async function clearTelegram(userId: string): Promise<void> {
 }
 
 // ---------- alerts ----------
-const ALERT_COLS = 'id,user_id,sym,y,cond,val,created_at,triggered_at,triggered_price,triggered_asof,notified';
+const ALERT_COLS = 'id,user_id,sym,y,cond,val,created_at,triggered_at,triggered_price,triggered_asof,notified,delivery,attempts,next_attempt_at';
 function alertOf(r: Record<string, unknown>): AlertRow {
   const a = r as unknown as AlertRow;
   return { ...a, val: Number(a.val), triggered_price: a.triggered_price == null ? null : Number(a.triggered_price) };
@@ -388,7 +391,7 @@ export async function addAlert(userId: string, a: { sym: string; y: string; cond
   }
   const f = readFile();
   f.alerts = f.alerts ?? {};
-  const row: AlertRow = { id: randomUUID(), user_id: userId, ...a, created_at: new Date().toISOString(), triggered_at: null, triggered_price: null, triggered_asof: null, notified: null };
+  const row: AlertRow = { id: randomUUID(), user_id: userId, ...a, created_at: new Date().toISOString(), triggered_at: null, triggered_price: null, triggered_asof: null, notified: null, delivery: null, attempts: 0, next_attempt_at: null };
   f.alerts[row.id] = row;
   writeFile(f);
   return row;
@@ -405,27 +408,45 @@ export async function deleteAlert(userId: string, id: string): Promise<void> {
   writeFile(f);
 }
 
-/** Alerts still watching, each with the Telegram chat of its owner (null if none linked). */
-export async function listActiveAlerts(): Promise<(AlertRow & { chat_id: number | null })[]> {
+async function withChats(rows: AlertRow[]): Promise<(AlertRow & { chat_id: number | null })[]> {
   const db = supabase();
+  const chats = new Map<string, number | null>();
   if (db) {
-    const { data } = must(await db.from('alerts').select(ALERT_COLS).is('triggered_at', null).limit(2000), 'active alerts read');
-    const rows = (data ?? []).map(alertOf);
     const ids = [...new Set(rows.map((r) => r.user_id))];
-    const chats = new Map<string, number | null>();
     for (let i = 0; i < ids.length; i += 200) {
       const u = must(await db.from('app_users').select('id,telegram_chat_id').in('id', ids.slice(i, i + 200)), 'alert owners read').data ?? [];
       for (const x of u) chats.set(x.id, x.telegram_chat_id == null ? null : Number(x.telegram_chat_id));
     }
-    return rows.map((r) => ({ ...r, chat_id: chats.get(r.user_id) ?? null }));
-  }
-  const f = readFile();
-  return Object.values(f.alerts ?? {}).filter((a) => !a.triggered_at).map((a) => ({ ...a, chat_id: f.users?.[a.user_id]?.telegram_chat_id ?? null }));
+  } else for (const u of Object.values(readFile().users ?? {})) chats.set(u.id, u.telegram_chat_id);
+  return rows.map((r) => ({ ...r, chat_id: chats.get(r.user_id) ?? null }));
 }
 
-/** Atomically mark an alert as fired. Returns false if another run already did, so nobody gets two messages. */
-export async function claimAlert(id: string, price: number, asOf: string): Promise<boolean> {
-  const patch = { triggered_at: new Date().toISOString(), triggered_price: price, triggered_asof: asOf };
+/** Alerts still watching, each with the Telegram chat of its owner (null if none linked). */
+export async function listActiveAlerts() {
+  const db = supabase();
+  if (db) return withChats((must(await db.from('alerts').select(ALERT_COLS).is('triggered_at', null).limit(2000), 'active alerts read').data ?? []).map(alertOf));
+  return withChats(Object.values(readFile().alerts ?? {}).filter((a) => !a.triggered_at));
+}
+
+/** Fired alerts whose Telegram message is due: first sends, retries, and sends that were cut off midway. */
+export async function listDueDeliveries(limit: number) {
+  const nowIso = new Date().toISOString();
+  const db = supabase();
+  if (db) {
+    const { data } = must(await db.from('alerts').select(ALERT_COLS).eq('delivery', 'pending').lte('next_attempt_at', nowIso).order('next_attempt_at').limit(limit), 'due deliveries read');
+    return withChats((data ?? []).map(alertOf));
+  }
+  return withChats(Object.values(readFile().alerts ?? {}).filter((a) => a.delivery === 'pending' && a.next_attempt_at! <= nowIso)
+    .sort((a, b) => a.next_attempt_at!.localeCompare(b.next_attempt_at!)).slice(0, limit));
+}
+
+/**
+ * Atomically mark an alert as fired, and queue its message in the same write if the owner has Telegram,
+ * so a crash right after this cannot lose it. Returns false if another run already did.
+ */
+export async function claimAlert(id: string, price: number, asOf: string, queue: boolean): Promise<boolean> {
+  const now = new Date().toISOString();
+  const patch = { triggered_at: now, triggered_price: price, triggered_asof: asOf, delivery: (queue ? 'pending' : 'none') as AlertDelivery, attempts: 0, next_attempt_at: queue ? now : null };
   const db = supabase();
   if (db) {
     const { data } = must(await db.from('alerts').update(patch).eq('id', id).is('triggered_at', null).select('id'), 'alert claim');
@@ -439,13 +460,20 @@ export async function claimAlert(id: string, price: number, asOf: string): Promi
   return true;
 }
 
-export async function setAlertNotified(id: string, ok: boolean): Promise<void> {
+/**
+ * Change a pending delivery, but only if nobody else has since `attempts` was read. Used both to reserve a send
+ * (attempts + 1, due time pushed ahead) and to record its result. Returns false if it was taken or deleted.
+ */
+export async function updateDelivery(id: string, attempts: number, patch: Partial<Pick<AlertRow, 'delivery' | 'attempts' | 'next_attempt_at' | 'notified'>>): Promise<boolean> {
   const db = supabase();
   if (db) {
-    must(await db.from('alerts').update({ notified: ok }).eq('id', id), 'alert notified');
-    return;
+    const { data } = must(await db.from('alerts').update(patch).eq('id', id).eq('delivery', 'pending').eq('attempts', attempts).select('id'), 'delivery update');
+    return (data?.length ?? 0) > 0;
   }
   const f = readFile();
-  if (f.alerts?.[id]) f.alerts[id].notified = ok;
+  const a = f.alerts?.[id];
+  if (!a || a.delivery !== 'pending' || a.attempts !== attempts) return false;
+  Object.assign(a, patch);
   writeFile(f);
+  return true;
 }
