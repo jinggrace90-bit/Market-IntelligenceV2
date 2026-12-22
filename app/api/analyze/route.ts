@@ -1,20 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findInst } from '@/lib/instruments';
+import { sameOrigin, sessionUser } from '@/lib/session';
 import { analyzeNews } from '@/lib/sources/groq';
 import * as store from '@/lib/store';
 
 export const maxDuration = 30;
 
-// Shared limits for this PUBLIC endpoint, so nobody can burn the free Groq quota. Counted from the database.
+// Shared limits across all signed-in users, so nobody can burn the free Groq quota. Counted from the database.
 const PER_MINUTE = 8;
 const PER_DAY = 300;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
 /**
- * Runs the AI read for ONE headline, only when a visitor asks for it (clicks "Analyze with AI").
+ * Runs the AI read for ONE headline, only when a signed-in user asks for it (clicks "Analyze with AI").
  * Each headline is analysed at most once: the result is saved and shown to everyone afterwards.
  */
 export async function POST(req: NextRequest) {
+  if (!sameOrigin(req)) return NextResponse.json({ error: 'forbidden' }, { status: 403, headers: NO_STORE });
+  if (!(await sessionUser(req))) return NextResponse.json({ error: 'Sign in to use AI analysis.' }, { status: 401, headers: NO_STORE });
   let id: unknown;
   try { id = (await req.json())?.id; } catch { /* fall through */ }
   if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) return NextResponse.json({ error: 'bad request' }, { status: 400, headers: NO_STORE });

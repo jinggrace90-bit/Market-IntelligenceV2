@@ -237,3 +237,4 @@ Watchlist 的"搜索后添加"：v1 存在浏览器的 `localStorage` 里。默�
   - 检查放在已有的 `/api/cron/quotes`（每 5 分钟）里，复用它刚取到的 Yahoo 报价；用户自己加的品种（不在固定 29 个里）额外批量取一次。因此**通知最多晚 5 分钟**，期货/外汇报价本身还有约 10 分钟延迟，消息里已写明。检查失败不会让报价刷新失败（`alerts` 字段单独报告）。触发时先用 `triggered_at is null` 条件原子“认领”，再发送，所以重叠运行不会发两条。
   - 通知渠道是 **Telegram 机器人**（免费，无需域名）。绑定：面板里点 Connect Telegram → 得到一次性 `t.me/<bot>?start=<token>`（15 分钟有效，库里只存 sha256）→ 用户点 Start → Telegram 调用 `/api/telegram/webhook`（校验 `X-Telegram-Bot-Api-Secret-Token`）→ 绑定 chat id。发送在 `lib/sources/telegram.ts`，只由定时任务和 webhook 回复使用，不在页面渲染路径上。
   - 发送失败时提醒仍标记为已触发，`notified=false`，面板显示 “Telegram failed”；**不会自动重试**。
+- **AI 分析需要登录**（2026-12-22）：`/api/analyze` 在服务端校验会话，未登录返回 401，不调用 Groq。已生成的结果仍对所有访客可见。未配置登录时，AI 分析不可用。全站限流（每分钟 8、每天 300）不变。
