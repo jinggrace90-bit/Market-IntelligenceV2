@@ -12,6 +12,12 @@ export const bp = (from: number, to: number) => (to - from) * 100;
 export interface Series { points: ChartPoint[]; tz: string | null }
 export interface Window { from: number; to: number; a: [number, number]; b: [number, number] } // a/b: [first, last] close
 
+/** Intraday points from the US regular session only. A few thin after-hours trades can move a bond ETF's last price of the day. */
+export function regularHours(s: Series): Series {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: s.tz ?? 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return { ...s, points: s.points.filter((p) => { const t = f.format(p[0]); return t >= '09:30' && t < '16:00'; }) };
+}
+
 /** First and last closes of both series inside the time span they share, so neither covers extra days. */
 export function commonWindow(a: Series, b: Series): Window | null {
   if (a.points.length < 2 || b.points.length < 2) return null;

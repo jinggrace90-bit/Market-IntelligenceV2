@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmt, pctStr, signed, when } from '@/lib/format';
 import { displaySymbol } from '@/lib/instruments';
-import { bp, commonWindow, dayKey, eventsIn, movesAfter, NOTES_KEY, rateEventsAhead, readNotes, updateNotes, type Note, type Verdict } from '@/lib/learn';
+import { bp, commonWindow, dayKey, eventsIn, movesAfter, NOTES_KEY, rateEventsAhead, readNotes, regularHours, updateNotes, type Note, type Verdict } from '@/lib/learn';
 import type { RangeId } from '@/lib/ranges';
 import type { ChartResponse, EconEvent, Inst, Quote } from '@/lib/types';
 
@@ -201,7 +201,8 @@ function Evidence({ g, range, chart, quotes, events }: Pick<Props, 'range' | 'ch
       };
     }
   } else if (chart?.symbol === g.id && chart.range === range && peer?.range === range && peer.data?.symbol === g.peer) {
-    const w = commonWindow(chart, peer.data);
+    const cut = g.id === 'HYG' && (range === '5D' || range === '1M') ? regularHours : (s: ChartResponse) => s; // longer ranges have daily or longer bars
+    const w = commonWindow(cut(chart), cut(peer.data));
     if (w) body = {
       a: move(w.a[0], w.a[1], g.bp), b: move(w.b[0], w.b[1], g.peerBp), from: w.from, to: w.to,
       label: `Closes from ${dayKey(w.from, chart.tz)} to ${dayKey(w.to, chart.tz)}`, meta: `Only days with data for both are compared, so figures can differ slightly from the main chart. Source: ${[...new Set([chart.source, peer.data.source])].join(', ')}`,
