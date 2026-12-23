@@ -1,3 +1,4 @@
+import { NEWS_SOURCES } from './newsSources';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -185,6 +186,17 @@ export async function getNews(limit = 40): Promise<NewsItem[]> {
     return (data ?? []) as NewsItem[];
   }
   return readFile().news.slice(0, limit);
+}
+
+/** News for the page: the latest stories of each source up to its own `search` limit, newest first. */
+export async function getNewsMix(): Promise<NewsItem[]> {
+  const db = supabase();
+  const lists = await Promise.all(NEWS_SOURCES.map(async ({ name, show, search = show }) => {
+    if (!db) return readFile().news.filter((n) => n.source === name).slice(0, search);
+    const { data } = must(await db.from('news').select(NEWS_COLS).eq('source', name).order('published_at', { ascending: false }).limit(search), 'news read');
+    return (data ?? []) as NewsItem[];
+  }));
+  return lists.flat().sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
 }
 
 // ---------- sentiment ----------

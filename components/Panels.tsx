@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AMBER, colorOf, dirMark, DOWN, fmt, hhmm, inMin, pctStr, UP } from '@/lib/format';
 import { useSymbolSearch } from './useSymbolSearch';
 import { displaySymbol, GROUPS } from '@/lib/instruments';
+import { balanced, isOfficial, NEWS_SOURCES } from '@/lib/newsSources';
 import { matchMacro, matchSymbol } from '@/lib/newsMatch';
 import type { AccountState, EarningsEvent, EconEvent, Inst, NewsItem, Quote } from '@/lib/types';
 import { Ago, useNow } from './hooks';
@@ -229,7 +230,7 @@ export function nextEvent(events: EconEvent[], now: number): { name: string; whe
 interface AiRead { ai_tone: string; ai_impact: string; ai_summary: string; tickers: string[] }
 type AiState = { status: 'loading' } | { status: 'error'; message: string };
 
-export type NewsFilter = 'symbol' | 'macro' | 'all';
+export type NewsFilter = 'symbol' | 'macro' | 'official' | 'all';
 
 export function NewsPanel({ news, account, inst, filter, onFilter }: { news: NewsItem[]; account: AccountState; inst: Inst; filter: NewsFilter; onFilter: (f: NewsFilter) => void }) {
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -240,7 +241,9 @@ export function NewsPanel({ news, account, inst, filter, onFilter }: { news: New
   const items = news.map((n) => (reads[n.id] ? { ...n, ...reads[n.id] } : n));
   const bySymbol = items.flatMap((n) => { const why = matchSymbol(n, inst); return why ? [{ n, why }] : []; });
   const byMacro = items.flatMap((n) => { const why = matchMacro(n); return why ? [{ n, why }] : []; });
-  const list: { n: NewsItem; why: string | null }[] = filter === 'symbol' ? bySymbol : filter === 'macro' ? byMacro : items.map((n) => ({ n, why: null }));
+  const all = balanced(items);
+  const byOfficial = items.filter((n) => isOfficial(n.source));
+  const list: { n: NewsItem; why: string | null }[] = filter === 'symbol' ? bySymbol : filter === 'macro' ? byMacro : (filter === 'official' ? byOfficial : all).map((n) => ({ n, why: null }));
   const sym = displaySymbol(inst.id);
 
   const analyze = async (id: number) => {
@@ -258,9 +261,9 @@ export function NewsPanel({ news, account, inst, filter, onFilter }: { news: New
 
   return (
     <>
-      <div role="group" aria-label="News filter" style={{ display: 'flex', gap: 6, padding: '14px 16px 10px' }}>
-        {([['symbol', sym, bySymbol.length], ['macro', 'Macro', byMacro.length], ['all', 'All', items.length]] as const).map(([k, label, count]) => (
-          <button key={k} onClick={() => onFilter(k)} aria-pressed={filter === k} aria-label={k === 'symbol' ? `Related to ${label}, ${count} stories` : `${label}, ${count} stories`} style={pill(filter === k)}><span>{label}</span> <span className="num" style={{ opacity: 0.7 }}>{count}</span></button>
+      <div role="group" aria-label="News filter" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '14px 16px 10px' }}>
+        {([['symbol', sym, bySymbol.length], ['macro', 'Macro', byMacro.length], ['official', 'Official', byOfficial.length], ['all', 'All', all.length]] as const).map(([k, label, count]) => (
+          <button key={k} onClick={() => onFilter(k)} aria-pressed={filter === k} aria-label={k === 'symbol' ? `Related to ${label}, ${count} stories` : `${label}, ${count} stories`} style={{ ...pill(filter === k), padding: '0 10px' }}><span>{label}</span> <span className="num" style={{ opacity: 0.7 }}>{count}</span></button>
         ))}
       </div>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, flexGrow: 1, overflowY: 'auto' }}>
@@ -272,7 +275,7 @@ export function NewsPanel({ news, account, inst, filter, onFilter }: { news: New
               <button onClick={() => setOpen((o) => ({ ...o, [n.id]: !o[n.id] }))} aria-expanded={isOpen} className="btn" style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 0, border: 'none', background: 'none', color: 'var(--fg)', textAlign: 'left' }}>
                 <span style={{ fontSize: 14, lineHeight: 1.4 }}>{n.title}</span>
                 <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px', fontSize: 12, color: 'var(--muted)' }}>
-                  <span>{n.source}</span><span aria-hidden="true">·</span><span><Ago ts={n.published_at} /></span>
+                  <span>{n.source}</span>{isOfficial(n.source) && <span style={{ color: 'var(--fg)', border: '1px solid var(--line4)', borderRadius: 4, padding: '0 6px' }}>Official</span>}<span aria-hidden="true">·</span><span><Ago ts={n.published_at} /></span>
                   {n.ai_tone && <span style={{ color: toneColor, border: `1px solid ${toneColor}`, borderRadius: 4, padding: '0 6px' }} title="AI-generated">AI · {n.ai_tone}</span>}
                   {(n.tickers ?? []).slice(0, 4).map((t) => <span key={t} className="num" style={{ color: 'var(--fg)' }}>{t}</span>)}
                 </span>
@@ -314,7 +317,7 @@ export function NewsPanel({ news, account, inst, filter, onFilter }: { news: New
           <li style={{ padding: '28px 16px', color: 'var(--soft)', fontSize: 13, lineHeight: 1.5 }}>
             {news.length === 0 ? 'No news yet. It fills in after the news job runs.' : (
               <>
-                <p style={{ margin: '0 0 12px' }}>{filter === 'symbol' ? `None of the latest ${items.length} headlines mention ${sym} or its usual topics.` : `None of the latest ${items.length} headlines are about the economy.`}</p>
+                <p style={{ margin: '0 0 12px' }}>{filter === 'symbol' ? `None of the latest ${items.length} headlines mention ${sym} or its usual topics.` : filter === 'official' ? 'No official releases available right now.' : `None of the latest ${items.length} headlines are about the economy.`}</p>
                 <button onClick={() => onFilter('all')} className="btn" style={linkBtn}>View all news</button>
               </>
             )}
@@ -322,7 +325,7 @@ export function NewsPanel({ news, account, inst, filter, onFilter }: { news: New
         )}
       </ul>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
-        RSS · CNBC, Investing.com, MarketWatch, FT · refreshed every 10 min · filters match keywords, so some stories can be missed · AI runs only when a signed-in user clicks “Analyze with AI”
+        RSS · {NEWS_SOURCES.map((s) => s.name).join(', ')} · Official = published by the institution itself · checked every 10 min · All is limited per source · filters match keywords, so some stories can be missed · AI runs only when a signed-in user clicks “Analyze with AI”
       </p>
     </>
   );

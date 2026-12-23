@@ -18,8 +18,10 @@ async function run(req: Request) {
 async function job() {
   const items = await fetchAllNews();
   if (!items.length) return NextResponse.json({ ok: false, error: 'no RSS feed reachable' }, { status: 502 });
-  const fresh = await store.insertNews(items.slice(0, 120));
-  return NextResponse.json({ ok: true, fetched: items.length, inserted: fresh.length, store: store.storeMode() });
+  const fresh = await store.insertNews(items);
+  const bySource: Record<string, number> = {}; // a source missing here could not be read
+  for (const it of items) bySource[it.source] = (bySource[it.source] ?? 0) + 1;
+  return NextResponse.json({ ok: true, fetched: items.length, bySource, inserted: fresh.length, store: store.storeMode() });
 }
 export const GET = run;
 export const POST = run;

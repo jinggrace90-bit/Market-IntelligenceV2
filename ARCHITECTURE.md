@@ -32,7 +32,7 @@
 | 经济日历 | ForexFactory 镜像（事件、预测、前值）+ MQL5 / Tradays（实际值） | 每小时 | 上次成功的数据 |
 | 股市情绪 | CNN Fear & Greed（非官方 JSON，需要浏览器 UA 请求头） | 每小时 | 上次成功的值 + 时间 |
 | 加密情绪 | alternative.me（**这是 Crypto F&G**，只在查看 BTC/ETH 时显示，并标注 "Crypto"） | 每小时 | 上次成功的值 |
-| 新闻 | **RSS**（CNBC、Investing.com、MarketWatch、FT 等）。NewsAPI 免费版禁止用于生产环境，**不用** | 每 10 分钟 | 无 |
+| 新闻 | **RSS**（美联储、欧洲央行、日本央行、美国经济分析局官方，CNBC、FT、MarketWatch、Investing.com）。NewsAPI 免费版禁止用于生产环境，**不用** | 每 10 分钟 | 无 |
 | AI 新闻 / 宏观分析 | Groq | **用户点击 “Analyze with AI” 才对那一条跑一次**，结果存库并共享 | 提示稍后再试，不显示 AI 标签 |
 
 已实测（2026-10-05）：Eulerpool Free 返回 US10Y 5.28%（日期 2026-10-02）、VIX 收盘 16.39（日期 2026-10-01）。这说明 Eulerpool 免费版只有**日收盘**数据，而且 VIX 可能比 10Y 晚一天。所以它只能当历史或退路数据源，不能用于盘中。
@@ -278,3 +278,9 @@ Watchlist 的"搜索后添加"：v1 存在浏览器的 `localStorage` 里。默�
   - 手机底栏仍为五个：Economic 与 Earnings 合并为 Calendar，进入后在标题处切换。
   - 桌面图表右侧一次只放一样：打开任何面板时讲解框让位，关闭后恢复。<1024px 时讲解框默认不显示，点 “Read chart” 后在手机从底部弹出、在平板从右侧滑出，不再占页面长度。
   - 关闭面板时，笔记本里未保存的文字保留到刷新页面为止（`useKept`）。有到期内容时，Notebook 按钮显示圆点。
+- **官方消息源与来源平衡**（2026-12-23，`lib/newsSources.ts`、`lib/sources/rss.ts`）：
+  - 新增美联储（新闻稿、讲话）和欧洲央行的官方 RSS，界面标 “Official”，并有 Official 筛选。美联储针对单家银行或个人的执法公告不收录。
+  - 每次抓取每个来源最多存 40 条、只存 45 天内的；页面按来源分别读取。“All” 对每个来源限量，避免 Investing.com 挤掉其他来源；品种和 Macro 筛选仍搜索更多 Investing.com 新闻。
+  - 日本央行的 RSS 包含它上传的所有内容，只保留货币政策、讲话、短观和物价指数；条款允许注明来源的非商业转载。美国经济分析局（BEA）提供 GDP、PCE、贸易等公告。
+  - **不接入**：美国劳工统计局（BLS）网站禁止自动抓取；英国央行公开转载须先取得许可；BBC 的 RSS 不得改动，与混排、筛选冲突；X 官方接口收费。
+  - `/api/cron/news` 返回 `bySource`；缺少的来源表示这次没读到。

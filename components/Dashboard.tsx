@@ -629,7 +629,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
         <footer className="mi-foot" style={{ marginTop: 'auto', padding: '16px 24px 28px', borderTop: '1px solid var(--line)', fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' }}>
           <div>
             <h2>Data sources</h2>
-            <p>Prices, charts and VIX: Yahoo Finance. Sentiment: CNN Fear &amp; Greed (unofficial). Economic calendar: ForexFactory (unofficial). Earnings: Eulerpool. News: RSS from CNBC, Investing.com, MarketWatch and FT.</p>
+            <p>Prices, charts and VIX: Yahoo Finance. Sentiment: CNN Fear &amp; Greed (unofficial). Economic calendar: ForexFactory (unofficial). Earnings: Eulerpool. News: RSS from the Federal Reserve, ECB, Bank of Japan and US Bureau of Economic Analysis (official), CNBC, FT, MarketWatch and Investing.com.</p>
           </div>
           <div>
             <h2>Updates and delays</h2>
