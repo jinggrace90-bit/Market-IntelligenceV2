@@ -7,6 +7,8 @@
 export const NEWS_SOURCES: { name: string; show: number; search?: number; official?: true }[] = [
   { name: 'Federal Reserve', show: 12, official: true },
   { name: 'ECB', show: 12, official: true },
+  { name: 'Bank of Japan', show: 8, official: true },
+  { name: 'US BEA', show: 8, official: true }, // Bureau of Economic Analysis: GDP, PCE, trade
   { name: 'CNBC', show: 25 },
   { name: 'FT', show: 20 },
   { name: 'MarketWatch', show: 15 },

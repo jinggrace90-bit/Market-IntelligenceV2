@@ -10,11 +10,15 @@ export interface RssItem {
 }
 
 // `source` must be listed in lib/newsSources.ts, or the page does not show it.
-// Not used: BLS (US Bureau of Labor Statistics) — its site refuses automated readers.
-const FEEDS: { source: string; url: string }[] = [
+// Not used: BLS (US Bureau of Labor Statistics), whose site refuses automated readers; Bank of England and BBC, whose terms do not allow this use.
+interface Feed { source: string; url: string; only?: RegExp } // only = keep links that match
+const FEEDS: Feed[] = [
   { source: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
   { source: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/speeches.xml' },
   { source: 'ECB', url: 'https://www.ecb.europa.eu/rss/press.html' },
+  // Everything the BOJ uploads is in this feed: keep monetary policy, speeches, the Tankan survey and price indexes.
+  { source: 'Bank of Japan', url: 'https://www.boj.or.jp/en/rss/whatsnew.xml', only: /\/en\/(?:mopo|about\/press|statistics\/tk|statistics\/pi)\// },
+  { source: 'US BEA', url: 'https://apps.bea.gov/rss/rss.xml' },
   { source: 'CNBC', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },
   { source: 'CNBC', url: 'https://www.cnbc.com/id/10000664/device/rss/rss.html' },
   { source: 'Investing.com', url: 'https://www.investing.com/rss/news.rss' },
@@ -46,7 +50,7 @@ function clean(s: string): string {
   return decode(s.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 }
 
-async function readFeed(feed: { source: string; url: string }): Promise<RssItem[]> {
+async function readFeed(feed: Feed): Promise<RssItem[]> {
   const xml = await fetchText(feed.url);
   if (!xml) return [];
   try {
@@ -55,10 +59,10 @@ async function readFeed(feed: { source: string; url: string }): Promise<RssItem[
     const items: any[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
     const out: RssItem[] = [];
     for (const it of items) {
-      const url = (text(it.link).trim() || text(it.guid).trim()).replace(/([^:/])\/{2,}/g, '$1/'); // the ECB feed writes "europa.eu//press"
+      const url = (text(it.link).trim() || text(it.guid).trim()).replace(/([^:/])\/{2,}/g, '$1/').replace('http://www.boj.or.jp/', 'https://www.boj.or.jp/'); // the ECB feed writes "europa.eu//press"
       const title = clean(text(it.title));
       const d = new Date(text(it.pubDate));
-      if (!url.startsWith('http') || !title || Number.isNaN(d.getTime()) || SKIP.test(url)) continue;
+      if (!url.startsWith('http') || !title || Number.isNaN(d.getTime()) || SKIP.test(url) || (feed.only && !feed.only.test(url))) continue;
       const about = clean(text(it.description)).slice(0, 400);
       const summary = about && about !== title ? about : null; // Fed press releases repeat the title
       out.push({ url, title, summary, source: feed.source, published_at: d.toISOString() });
