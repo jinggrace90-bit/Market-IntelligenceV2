@@ -19,6 +19,7 @@ const RULES: Record<string, RegExp[]> = {
   RUT: SMALL, IWM: SMALL,
   VIX: [/\bVIX\b/, /\bmarket volatility\b/i],
   US10Y: YIELDS, US05Y: YIELDS, US13W: YIELDS,
+  HYG: [/\bjunk[- ]bonds?\b/i, /\bhigh[- ]yield (?:bonds?|debt|credit)\b/i, /\bcredit spreads?\b/i, /\bcorporate (?:bonds?|debt)\b/i], IEI: YIELDS,
   DXY: [/\bdollar index\b/i, /\b(?:US|U\.S\.) dollar\b/i, /\bgreenback\b/i, /\bdollar (?:falls|rises|slips|gains|weakens|strengthens|edges|steady|steadies|firms|eases)\b/i, /\b(?:EUR|GBP|AUD)\/USD\b/, /\bUSD\/[A-Z]{3}\b/, ...FED],
   GOLD: [/\bgold\b(?! medal)/i, /\bbullion\b/i],
   SILVER: [/\bsilver\b(?! (?:lake|spring|medal))/i],

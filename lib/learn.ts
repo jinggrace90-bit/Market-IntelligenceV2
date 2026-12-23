@@ -12,6 +12,12 @@ export const bp = (from: number, to: number) => (to - from) * 100;
 export interface Series { points: ChartPoint[]; tz: string | null }
 export interface Window { from: number; to: number; a: [number, number]; b: [number, number] } // a/b: [first, last] close
 
+/** Intraday points from the US regular session only. A few thin after-hours trades can move a bond ETF's last price of the day. */
+export function regularHours(s: Series): Series {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: s.tz ?? 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return { ...s, points: s.points.filter((p) => { const t = f.format(p[0]); return t >= '09:30' && t < '16:00'; }) };
+}
+
 /** First and last closes of both series inside the time span they share, so neither covers extra days. */
 export function commonWindow(a: Series, b: Series): Window | null {
   if (a.points.length < 2 || b.points.length < 2) return null;
@@ -45,6 +51,15 @@ export function eventsIn(events: EconEvent[], from: number, to: number, max = 4)
   return events
     .filter((e) => { const t = Date.parse(e.ts); return e.country === 'US' && e.impact >= 2 && t >= from && t <= to; })
     .sort((x, z) => z.impact - x.impact || z.ts.localeCompare(x.ts))
+    .slice(0, max);
+}
+
+/** Upcoming US releases and Fed events that often change what traders expect from the next Fed meeting. */
+const RATE_EVENT = /\b(?:FOMC|Fed|Federal Funds|CPI|PCE|PPI|Non-Farm|Unemployment Rate|Average Hourly Earnings|Employment Change|Retail Sales|GDP)\b/i;
+export function rateEventsAhead(events: EconEvent[], now: number, max = 4): EconEvent[] {
+  return events
+    .filter((e) => e.country === 'US' && e.impact >= 2 && Date.parse(e.ts) > now && RATE_EVENT.test(e.name))
+    .sort((x, z) => x.ts.localeCompare(z.ts))
     .slice(0, max);
 }
 
