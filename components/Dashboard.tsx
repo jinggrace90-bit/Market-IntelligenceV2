@@ -11,6 +11,7 @@ import Chart, { type ChartState } from './Chart';
 import { installTranslateGuard } from '@/lib/translateGuard';
 import { Ago, useNow } from './hooks';
 import Learn from './Learn';
+import Notebook, { DueDot } from './Notebook';
 import Palette, { PANELS, type PanelId } from './Palette';
 import { AlertsPanel, CalendarPanel, EarningsPanel, NewsPanel, WatchlistPanel, nextEvent, type AlertRule, clock, eventsToday, type NewsFilter } from './Panels';
 import { LS_ALERTS, syncAlerts } from './syncAlerts';
@@ -19,12 +20,13 @@ import Sectors, { type SectorState } from './Sectors';
 installTranslateGuard(); // must run before the first update
 
 const LS_LEARN = 'mi.learn.open.v1', LS_WATCH = 'mi.watchlist.v2', LS_PW = 'mi.panelW.v1';
-const PW_DEFAULT = 400, PW_MIN = 320;
+const PW_DEFAULT = 400, PW_MIN = 320, RAIL = 72; // RAIL: width of the icon column, same as in globals.css
 const ICONS: Record<PanelId, string> = {
-  watch: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  watch: 'M6 4h12v16l-6-4.5L6 20z',
   cal: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM16 3v4M8 3v4M4 10h16',
   earn: 'M4 20h16M7 20v-7M12 20V6M17 20v-10',
   news: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h6M9 17h3',
+  notes: 'M4 20l1-4L16 5l3 3L8 19zM13.5 7.5l3 3',
   alerts: 'M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9M10.3 20.5a2 2 0 0 0 3.4 0',
 };
 
@@ -48,7 +50,8 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false); // how the cross-asset count works
   const [newsFilter, setNewsFilter] = useState<NewsFilter>('all'); // kept while panels open and close
-  const [learnOpen, setLearnOpen] = useState(true);
+  const [learnOpen, setLearnOpen] = useState(true); // desktop: beside the chart, remembered
+  const [learnSheet, setLearnSheet] = useState(false); // smaller screens: over the page, only when asked for
   const learnBtn = useRef<HTMLButtonElement>(null);
   const [palette, setPalette] = useState(false);
   const [mac, setMac] = useState(false);
@@ -254,15 +257,16 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     pick(x.id);
     if (vw < 1024) setPanel(null);
   };
-  /** Open the lesson; where it sits below the chart (narrow windows), also bring it into view. */
+  // One thing at a time next to the chart: an open panel takes the lesson's place, and on desktop the lesson returns when it closes.
+  const wide = vw >= 1024;
+  const learnShown = mounted && !panel && (wide ? learnOpen : learnSheet);
+  useEffect(() => { if (panel) setLearnSheet(false); }, [panel]);
   const showLearn = () => {
-    setLearnOpen(true); lsSet(LS_LEARN, true);
-    requestAnimationFrame(() => {
-      document.getElementById('mi-learnbox')?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      document.getElementById('mi-learn-h')?.focus({ preventScroll: true });
-    });
+    setPanel(null);
+    if (wide) { setLearnOpen(true); lsSet(LS_LEARN, true); } else setLearnSheet(true);
+    requestAnimationFrame(() => document.getElementById('mi-learn-h')?.focus({ preventScroll: true }));
   };
-  const closeLearn = () => { setLearnOpen(false); lsSet(LS_LEARN, false); requestAnimationFrame(() => learnBtn.current?.focus()); };
+  const closeLearn = () => { if (wide) { setLearnOpen(false); lsSet(LS_LEARN, false); } else setLearnSheet(false); requestAnimationFrame(() => learnBtn.current?.focus()); };
   const togglePanel = useCallback((p: PanelId) => setPanel((cur) => (cur === p ? null : p)), []);
   /** Chart any ticker, even one we have no metadata for; refine its name from Yahoo search in the background. */
   const viewSymbol = (symbol: string) => {
@@ -321,7 +325,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
     } finally { setSigningOut(false); }
   };
 
-  const panelMax = Math.max(PW_MIN, Math.min(760, vw - 56 - 480));
+  const panelMax = Math.max(PW_MIN, Math.min(760, vw - RAIL - 480));
   const pw = Math.max(PW_MIN, Math.min(panelMax, (panel && panelWs[panel]) || PW_DEFAULT));
   const pwRef = useRef(pw);
   pwRef.current = pw;
@@ -345,7 +349,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   const splitMove = (e: React.PointerEvent) => {
     if (!drag.current.on) return;
     drag.current.x = e.clientX;
-    if (!drag.current.raf) drag.current.raf = requestAnimationFrame(() => { drag.current.raf = 0; setPanelW(window.innerWidth - 56 - drag.current.x); });
+    if (!drag.current.raf) drag.current.raf = requestAnimationFrame(() => { drag.current.raf = 0; setPanelW(window.innerWidth - RAIL - drag.current.x); });
   };
   const splitUp = (e: React.PointerEvent) => {
     if (!drag.current.on) return;
@@ -366,20 +370,22 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
   };
 
   const onRootKey = (e: React.KeyboardEvent) => {
-    const tag = (e.target as HTMLElement).tagName, typing = tag === 'INPUT' || tag === 'TEXTAREA';
+    const tag = (e.target as HTMLElement).tagName, typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
     const k = e.key;
     if ((e.metaKey || e.ctrlKey) && (k === 'k' || k === 'K')) { e.preventDefault(); setPalette(true); return; }
-    if (k === 'Escape') { if (palette) setPalette(false); else if (infoOpen) setInfoOpen(false); else if (howOpen) setHowOpen(false); else if (panel) setPanel(null); return; }
+    if (k === 'Escape') { if (palette) setPalette(false); else if (infoOpen) setInfoOpen(false); else if (howOpen) setHowOpen(false); else if (panel) setPanel(null); else if (!wide && learnSheet) closeLearn(); return; }
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (k === '/') { e.preventDefault(); setPalette(true); return; }
     const ri = '12345678'.indexOf(k);
     if (ri >= 0) { setRange(RANGES[ri].id); return; }
-    const pm = ({ w: 'watch', c: 'cal', e: 'earn', n: 'news', a: 'alerts' } as Record<string, PanelId>)[k.toLowerCase()];
+    const pm = ({ w: 'watch', c: 'cal', e: 'earn', n: 'news', b: 'notes', a: 'alerts' } as Record<string, PanelId>)[k.toLowerCase()];
     if (pm) togglePanel(pm);
   };
 
   /* ---------- derived view data ---------- */
   const compact = !!panel && vw >= 1024; // header tightens when the panel takes width (ARCHITECTURE §6)
+  const calendar = panel === 'cal' || panel === 'earn';
+  const lesson = learnShown && <Learn onClose={closeLearn} onNotebook={() => setPanel('notes')} inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={viewSymbol} />;
   const loading = !mounted || (!quote && !feed.polled);
   const mkt = marketStatus(inst, quote);
 
@@ -580,7 +586,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <div className="mi-titlerow" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px 16px' }}>
                   <h1 id="mi-asset" style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>{inst.name}</h1>
-                  <button ref={learnBtn} onClick={showLearn} aria-controls="mi-learnbox" aria-expanded={learnOpen} data-open={learnOpen} className="mi-learnbtn btn">
+                  <button ref={learnBtn} onClick={showLearn} aria-expanded={learnShown} data-open={learnShown} className="mi-learnbtn btn">
                     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }}><path d="M12 6c-2-1.6-5-2-8-2v14c3 0 6 .4 8 2 2-1.6 5-2 8-2V4c-3 0-6 .4-8 2zM12 6v14" /></svg>
                     <span>Read<span className="mi-hide-sm"> this</span> chart</span>
                   </button>
@@ -635,9 +641,11 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
           </div>
         </footer>
         </div>
-        {mounted && <Learn open={learnOpen} onClose={closeLearn} inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={viewSymbol} />}
+        {wide && lesson}
         </div>
       </div>
+
+      {!wide && lesson && <><button className="mi-scrim" onClick={closeLearn} aria-label="Close guide" tabIndex={-1} />{lesson}</>}
 
       {/* ---------- side panel ---------- */}
       {panel && (
@@ -649,7 +657,8 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
               <span className="mi-grip" title="Drag to resize · double-click to reset" />
             </div>
             <div style={{ height: 60, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 10px 0 20px', borderBottom: '1px solid var(--line)' }}>
-              <h2 id="mi-panel-h" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{PANELS.find((p) => p.id === panel)!.label}</h2>
+              <h2 id="mi-panel-h" className={calendar ? 'mi-sr-sm' : undefined} style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{PANELS.find((p) => p.id === panel)!.label}</h2>
+              {calendar && <div role="group" aria-label="Calendars" className="mi-only-sm mi-guides" style={{ padding: 0 }}>{PANELS.filter((p) => p.id === 'cal' || p.id === 'earn').map((p) => <button key={p.id} onClick={() => setPanel(p.id)} aria-pressed={panel === p.id} className="btn">{p.short}</button>)}</div>}
               <button onClick={() => setPanel(null)} aria-label="Close panel (Esc)" className="btn" style={{ width: 44, height: 44, border: 'none', background: 'none', borderRadius: 8, color: 'var(--soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' }}><path d="M17 7 7 17M7 7l10 10" /></svg>
               </button>
@@ -658,6 +667,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
             {panel === 'cal' && <CalendarPanel events={initial.events} />}
             {panel === 'earn' && <EarningsPanel earnings={initial.earnings} myIds={new Set(list.map((x) => x.id))} currentId={displaySymbol(inst.id)} onPick={viewSymbol} />}
             {panel === 'news' && <NewsPanel news={initial.news} account={account} inst={inst} filter={newsFilter} onFilter={setNewsFilter} />}
+            {panel === 'notes' && <Notebook inst={inst} range={range} quotes={quotes} onPick={viewSymbol} />}
             {panel === 'alerts' && <AlertsPanel inst={inst} price={price} alerts={shownAlerts} priceOf={(id) => ({ price: quotes[id]?.price ?? null, dp: allInsts.find((x) => x.id === id)?.dp ?? 2 })} account={account} error={alertError} onCreate={createAlert} onDelete={deleteAlert} onRefreshAccount={refreshAccount} signingOut={signingOut} onSignOut={signOut} />}
           </aside>
         </>
@@ -666,13 +676,14 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
       {/* ---------- rail ---------- */}
       <nav className="mi-rail" aria-label="Panels">
         {PANELS.map((p) => {
-          const on = panel === p.id;
+          const on = panel === p.id || (vw < 600 && p.id === 'cal' && panel === 'earn'); // phones have one Calendar button for both
           return (
-            <button key={p.id} className="mi-railbtn btn" onClick={() => togglePanel(p.id)} aria-pressed={on} aria-label={p.label} aria-keyshortcuts={p.key}
-              style={{ width: 44, height: 44, border: 'none', borderRadius: 8, background: on ? 'var(--line)' : 'transparent', color: on ? 'var(--fg)' : 'var(--soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <button key={p.id} className={`mi-railbtn btn${p.id === 'earn' ? ' mi-hide-sm' : ''}`} onClick={() => togglePanel(on ? panel! : p.id)} aria-pressed={on} aria-label={p.label} aria-keyshortcuts={p.key}
+              style={{ border: 'none', borderRadius: 8, background: on ? 'var(--line)' : 'transparent', color: on ? 'var(--fg)' : 'var(--soft)' }}>
               <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' }}><path d={ICONS[p.id]} /></svg>
               {p.id === 'alerts' && triggered && <span aria-hidden="true" className="mi-raildot" style={{ position: 'absolute', width: 7, height: 7, borderRadius: 4, background: AMBER }} />}
-              <span className="mi-only-sm mi-raillabel">{p.short}</span>
+              {p.id === 'notes' && mounted && <DueDot color={AMBER} />}
+              <span className="mi-raillabel">{p.id === 'cal' ? <><span className="mi-hide-sm">{p.short}</span><span className="mi-only-sm">Calendar</span></> : p.short}</span>
               <span className="mi-tip">{p.label} <span className="num" style={{ color: 'var(--muted)' }}>{p.key}</span></span>
             </button>
           );

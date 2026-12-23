@@ -274,7 +274,7 @@ export default function Chart({ inst, quote, range, onRange, state, onRetry }: P
       <p style={{ margin: '14px 0 0', fontSize: 12, color: 'var(--muted)' }}>
         {state.data ? <>Chart: {state.data.source}{state.data.stale ? ' · saved copy, live feed unavailable' : ''} · last point {longLabel(range, state.data.points[state.data.points.length - 1][0], tz)}.{type === 'candle' && !hasOhlc && pts.length > 1 ? ' Candles unavailable for this copy, showing a line.' : ''}{' '}</> : null}
         <span className="mi-touchhint">Drag sideways on the chart to read dates and values; swipe up or down to scroll.</span>
-        <span className="mi-keyhint">Keyboard: <kbd className="num">1</kbd>–<kbd className="num">8</kbd> ranges · <kbd className="num">←</kbd> <kbd className="num">→</kbd> on the chart · <kbd className="num">W</kbd> <kbd className="num">C</kbd> <kbd className="num">E</kbd> <kbd className="num">N</kbd> <kbd className="num">A</kbd> panels · <kbd className="num">Esc</kbd> close</span>
+        <span className="mi-keyhint">Keyboard: <kbd className="num">1</kbd>–<kbd className="num">8</kbd> ranges · <kbd className="num">←</kbd> <kbd className="num">→</kbd> on the chart · <kbd className="num">W</kbd> <kbd className="num">C</kbd> <kbd className="num">E</kbd> <kbd className="num">N</kbd> <kbd className="num">B</kbd> <kbd className="num">A</kbd> panels · <kbd className="num">Esc</kbd> close</span>
       </p>
     </section>
   );

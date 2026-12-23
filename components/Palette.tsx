@@ -5,12 +5,13 @@ import { useSymbolSearch } from './useSymbolSearch';
 import { RANGES, type RangeId } from '@/lib/ranges';
 import type { Inst } from '@/lib/types';
 
-export type PanelId = 'watch' | 'cal' | 'earn' | 'news' | 'alerts';
+export type PanelId = 'watch' | 'cal' | 'earn' | 'news' | 'notes' | 'alerts';
 export const PANELS: { id: PanelId; label: string; short: string; key: string }[] = [
   { id: 'watch', label: 'Watchlist', short: 'Watchlist', key: 'W' },
   { id: 'cal', label: 'Economic calendar', short: 'Economic', key: 'C' },
   { id: 'earn', label: 'Earnings calendar', short: 'Earnings', key: 'E' },
   { id: 'news', label: 'News', short: 'News', key: 'N' },
+  { id: 'notes', label: 'Notebook', short: 'Notebook', key: 'B' },
   { id: 'alerts', label: 'Price alerts', short: 'Alerts', key: 'A' },
 ];
 

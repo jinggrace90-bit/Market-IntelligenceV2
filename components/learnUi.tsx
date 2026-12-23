@@ -29,6 +29,14 @@ export function Label({ text, hint, children }: { text: string; hint?: string; c
 export const Out = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}<span className="sr-only"> (opens in a new tab)</span> <span aria-hidden="true">↗</span></a>;
 export const Row = ({ k, v }: { k: string; v: string }) => (v ? <p style={{ margin: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}><span style={{ color: 'var(--muted)' }}>{k}: </span><span>{v}</span></p> : null);
 
+const kept = new Map<string, unknown>();
+/** State that survives closing and reopening a panel, so half-written text is not lost. Gone after a reload. */
+export function useKept<T>(key: string, initial: T) {
+  const [v, set] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : initial));
+  useEffect(() => { kept.set(key, v); }, [key, v]);
+  return [v, set] as const;
+}
+
 /** A saved list that follows changes made here, by an import, or in another tab. */
 export function useList<T>(store: Store<T>): T[] | null {
   const [list, setList] = useState<T[] | null>(() => store.read());

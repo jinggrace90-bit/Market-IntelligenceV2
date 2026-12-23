@@ -5,7 +5,7 @@ import { displaySymbol } from '@/lib/instruments';
 import { dayKey, moveBetween } from '@/lib/learn';
 import { isDay, viewStore, webLink, type Verdict, type View } from '@/lib/notebook';
 import type { ChartResponse, Inst, Quote } from '@/lib/types';
-import { arrow, box, button, dateField, field, Label, loadChart, localDay, newId, NOT_SAVED, Out, plusDays, primary, Row, small, useList, VERDICT } from './learnUi';
+import { arrow, box, button, dateField, field, Label, loadChart, localDay, newId, NOT_SAVED, Out, plusDays, primary, Row, small, useKept, useList, VERDICT } from './learnUi';
 
 /** Views from analysts, videos or articles, typed in by hand and checked later. Nothing is fetched from the link. */
 const HORIZON: Record<string, number | null> = { 'Not stated': null, '1 week': 7, '1 month': 30, '3 months': 91, '6 months': 182, '1 year': 365 };
@@ -15,7 +15,7 @@ const addDays = (day: string, n: number) => new Date(Date.parse(day) + n * 86400
 
 export default function Views({ inst, quotes, onPick }: { inst: Inst; quotes: Record<string, Quote>; onPick: (id: string) => void }) {
   const views = useList(viewStore);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({}); // per symbol; present = the form is open
+  const [drafts, setDrafts] = useKept<Record<string, Draft>>('views', {}); // per symbol; present = the form is open
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
   useEffect(() => setMsg(null), [inst.id]);
   const today = localDay(), q = quotes[inst.id], d = drafts[inst.id];
@@ -79,9 +79,9 @@ export default function Views({ inst, quotes, onPick }: { inst: Inst; quotes: Re
 }
 
 function ViewItem({ v, inst, due, change, onEdit }: { v: View; inst: Inst; due: boolean; change: (fn: (n: View[]) => View[], done: string) => boolean; onEdit: () => void }) {
-  const [mode, setMode] = useState<'view' | 'review' | 'delete'>('view');
-  const [verdict, setVerdict] = useState<Verdict | null>(null);
-  const [result, setResult] = useState('');
+  const [mode, setMode] = useKept<'view' | 'review' | 'delete'>(`${v.id}.mode`, 'view');
+  const [verdict, setVerdict] = useKept<Verdict | null>(`${v.id}.verdict`, null);
+  const [result, setResult] = useKept(`${v.id}.result`, '');
   const save = () => {
     if (verdict && change((a) => a.map((x) => (x.id === v.id ? { ...x, review: { at: new Date().toISOString(), verdict, result: result.trim() } } : x)), 'Result saved.')) setMode('view');
   };

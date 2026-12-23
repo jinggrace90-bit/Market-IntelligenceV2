@@ -1,16 +1,28 @@
 'use client';
 import { useRef, useState } from 'react';
 import { backupText, importBackup, noteStore, viewStore } from '@/lib/notebook';
-import { button, box, localDay, small, useList } from './learnUi';
+import { displaySymbol } from '@/lib/instruments';
+import type { RangeId } from '@/lib/ranges';
+import type { Inst, Quote } from '@/lib/types';
+import { button, box, localDay, small, useKept, useList } from './learnUi';
+import Observations from './Observations';
+import Views from './Views';
 
-/** Frame around the two lists: switcher and one backup file for both. Lists are hidden, not removed, so typed text is kept. */
-export default function Notebook({ observations, views }: { observations: React.ReactNode; views: React.ReactNode }) {
-  const [tab, setTab] = useState<'mine' | 'others'>('mine');
+const due = (a: { review?: unknown; reviewOn: string }[] | null) => { const today = localDay(); return (a ?? []).filter((x) => !x.review && x.reviewOn <= today).length; };
+
+/** Mark on the notebook button while something is ready to review. */
+export function DueDot({ color }: { color: string }) {
+  const n = due(useList(noteStore)) + due(useList(viewStore));
+  return n > 0 ? <span aria-hidden="true" className="mi-raildot" style={{ width: 7, height: 7, borderRadius: 4, background: color }} /> : null;
+}
+
+/** Side panel: my observations, other people's views, and one backup file for both. */
+export default function Notebook(p: { inst: Inst; range: RangeId; quotes: Record<string, Quote>; onPick: (id: string) => void }) {
+  const [tab, setTab] = useKept<'mine' | 'others'>('tab', 'mine');
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const n = useList(noteStore), v = useList(viewStore);
   const today = localDay(), total = (n?.length ?? 0) + (v?.length ?? 0);
-  const due = (a: { review?: unknown; reviewOn: string }[] | null) => (a ?? []).filter((x) => !x.review && x.reviewOn <= today).length;
 
   const exportAll = () => {
     const url = URL.createObjectURL(new Blob([backupText(n ?? [], v ?? [])], { type: 'application/json' }));
@@ -28,15 +40,15 @@ export default function Notebook({ observations, views }: { observations: React.
   };
   const tabs = [['mine', 'My observations', n], ['others', 'Others’ views', v]] as const;
   return (
-    <div id="mi-notebook">
+    <div id="mi-notebook" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', scrollbarWidth: 'thin' }}>
       <div style={{ ...box, paddingBottom: 0 }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>Notebook</h3>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--soft)' }}><span>Notes for </span><span className="num" translate="no" style={{ color: 'var(--fg)', border: '1px solid var(--line4)', borderRadius: 6, padding: '2px 8px' }}>{displaySymbol(p.inst.id)}</span></p>
         <div role="group" aria-label="Notebook lists" className="mi-guides" style={{ padding: 0 }}>
           {tabs.map(([id, label, list]) => <button key={id} onClick={() => setTab(id)} aria-pressed={tab === id} className="btn"><span>{label}</span>{due(list) > 0 && <span>{` · ${due(list)} due`}</span>}</button>)}
         </div>
       </div>
-      <div hidden={tab !== 'mine'}>{observations}</div>
-      <div hidden={tab !== 'others'}>{views}</div>
+      <div hidden={tab !== 'mine'}><Observations {...p} /></div>
+      <div hidden={tab !== 'others'}><Views inst={p.inst} quotes={p.quotes} onPick={p.onPick} /></div>
       <div style={{ ...box, borderTop: '1px solid var(--line3)' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {total > 0 && <button onClick={exportAll} className="btn" style={button}>{`Export all (${total})`}</button>}

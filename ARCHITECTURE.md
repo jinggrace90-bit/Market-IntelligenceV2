@@ -269,7 +269,12 @@ Watchlist 的"搜索后添加"：v1 存在浏览器的 `localStorage` 里。默�
   - 新增两个品种 `HYG`、`IEI`，Yahoo 批量报价由 29 个增至 31 个。它们不在 `HELPERS` 里，不进入 `/api/sectors`。
   - ICE OAS 转载需要授权，CME FedWatch API 收费，所以都**不接入、不显示数值**，只放官方链接。HYG 减 IEI 的价格涨跌差只作粗略线索，界面写明不是利差也不是 OAS；价格不含派息，因此差距小于 0.3 个百分点或区间超过 1M 时不下结论。5D 和 1M 只用常规交易时段的收盘价，盘后零星成交会让 IEI 的价格偏离。
   - 课文里的计算例子都标明不是实时数据。
-- **笔记本：观察与他人观点**（2026-12-23，评审 06B，`components/Notebook.tsx`、`components/Views.tsx`、`lib/notebook.ts`）：讲解下方的笔记本分两栏，“My observations” 与 “Others’ views”，都按品种关联。
+- **笔记本：观察与他人观点**（2026-12-23，评审 06B，`components/Notebook.tsx`、`components/Views.tsx`、`lib/notebook.ts`）：笔记本是独立侧栏面板（快捷键 B），分两栏，“My observations” 与 “Others’ views”，都按品种关联。
   - 观点由用户手动填写：作者、链接、发布日期、观点、证据、期限、检查日、疑问、验证结果。只接受 http/https 链接，网站不抓取链接内容。填写验证结果之前可以修改，之后只能删除。
   - 验证时列出“发布日之前最后一个收盘价”到检查日收盘价的变化（避免用到发布后的价格），数据来自 `/api/chart` 日线；发布约一年以上的不计算。价格不含派息。
   - 只存在浏览器：`mi.notes.v1`、`mi.views.v1`，不同步账户。两栏合并导出为一个 JSON，可在另一台设备导入：只新增或用较新的版本替换，不删除；仍接受旧的观察导出文件。导入内容逐项校验并只保留已知字段。
+- **侧栏与讲解框的布局**（2026-12-23，取代上文 04、05 中讲解框位置和底栏按钮的描述）：
+  - 桌面右侧图标栏宽 72px，六个按钮都带文字：Watchlist、Economic、Earnings、News、Notebook、Alerts。Watchlist 用书签图标，避免三条横线被当成菜单。
+  - 手机底栏仍为五个：Economic 与 Earnings 合并为 Calendar，进入后在标题处切换。
+  - 桌面图表右侧一次只放一样：打开任何面板时讲解框让位，关闭后恢复。<1024px 时讲解框默认不显示，点 “Read chart” 后在手机从底部弹出、在平板从右侧滑出，不再占页面长度。
+  - 关闭面板时，笔记本里未保存的文字保留到刷新页面为止（`useKept`）。有到期内容时，Notebook 按钮显示圆点。
