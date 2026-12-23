@@ -29,7 +29,7 @@
 | 图表 K 线 | Yahoo `chart` | 按周期缓存（见 §5） | `candles` 表 |
 | US10Y / VIX 日线历史 | Yahoo `^TNX` / `^VIX` | 同上 | **Eulerpool**：`government_treasury_yields`（字段 `y10`）、`market_cboe_indices`（VIX） |
 | 个股基本面、业绩日历 | Eulerpool Free | 每天 1 次 | 无 |
-| 经济日历 | Eulerpool（如果有）→ 否则 ForexFactory 镜像 → Tradays | 每 6 小时 | 上次成功的数据 |
+| 经济日历 | ForexFactory 镜像（事件、预测、前值）+ MQL5 / Tradays（实际值） | 每小时 | 上次成功的数据 |
 | 股市情绪 | CNN Fear & Greed（非官方 JSON，需要浏览器 UA 请求头） | 每小时 | 上次成功的值 + 时间 |
 | 加密情绪 | alternative.me（**这是 Crypto F&G**，只在查看 BTC/ETH 时显示，并标注 "Crypto"） | 每小时 | 上次成功的值 |
 | 新闻 | **RSS**（CNBC、Investing.com、MarketWatch、FT 等）。NewsAPI 免费版禁止用于生产环境，**不用** | 每 10 分钟 | 无 |
@@ -103,7 +103,7 @@ Supabase pg_cron ──pg_net POST（带 CRON_SECRET）──► Vercel /api/cro
  ├─ news         */10 * * * *   RSS → news 表（不再自动调用 Groq）
  ├─ sentiment    5 * * * *      CNN F&G + alternative.me → sentiment 表
  ├─ quotes       */5 * * * *    Yahoo 批量 → quotes_latest（给页面首屏用）
- ├─ calendar     15 */6 * * *   经济日历 → econ_events
+ ├─ calendar     35 * * * *     经济日历 + 实际值 → econ_events
  └─ daily        30 22 * * *    UTC：Eulerpool 基本面/业绩日历、日线历史 → 各表
 ```
 
@@ -259,6 +259,12 @@ Watchlist 的"搜索后添加"：v1 存在浏览器的 `localStorage` 里。默�
   - 触摸：图表上横向拖动读数（松手后保留，点图外清除），上下滑动照常滚动页面（`touch-action: pan-y`）。触摸设备不显示键盘提示。
   - 手机和触摸设备上按钮、输入框至少高 44px（区间按钮最窄 40px）；输入框字号 16px，避免 iOS 聚焦时自动放大。
   - 页脚分为数据来源、更新与延迟、使用说明三段。
+- **经济日历的实际值**（2026-12-23）：
+  - ForexFactory 镜像仍是主表；实际值由 `lib/sources/mql5.ts` 读取 MQL5（Tradays）公开日历页补上，免费、无需 key，已实测（页面含本周数据，时间为 UTC）。请求用 Node 默认 UA；共用的浏览器 UA 会被它以 403 拒绝。
+  - 匹配在 `lib/econActuals.ts`：国家、时间（±10 分钟）、名称都一致且单位可换算才采用；EUR 会区分欧元区与单个成员国。对不上就显示 `—`，不猜。
+  - MQL5 失败时日历照常更新，已存的实际值保留；cron 返回的 `actuals` 会写明 `source unreachable`。
+  - 改期的事件会换 id，`replaceEvents` 会删除数据源时间范围内已不再列出的旧记录，避免同一事件出现两次。
+  - `calendar` 任务改为每小时第 35 分钟（原为每 6 小时），实际值通常在公布后 1 小时内出现。
 - **信用利差与美联储会议概率**（2026-12-23，评审 06A）：讲解由一课增至三课，每课对应一张图：`US10Y`、`HYG`（信用利差）、`US13W`（会议概率），讲解框顶部的按钮切换品种。
   - 新增两个品种 `HYG`、`IEI`，Yahoo 批量报价由 29 个增至 31 个。它们不在 `HELPERS` 里，不进入 `/api/sectors`。
   - ICE OAS 转载需要授权，CME FedWatch API 收费，所以都**不接入、不显示数值**，只放官方链接。HYG 减 IEI 的价格涨跌差只作粗略线索，界面写明不是利差也不是 OAS；价格不含派息，因此差距小于 0.3 个百分点或区间超过 1M 时不下结论。5D 和 1M 只用常规交易时段的收盘价，盘后零星成交会让 IEI 的价格偏离。

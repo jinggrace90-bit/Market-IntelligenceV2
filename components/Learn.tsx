@@ -230,7 +230,7 @@ function Evidence({ g, range, chart, quotes, events }: Pick<Props, 'range' | 'ch
             <>
               <P>Important US releases in the same period:</P>
               {ev.length === 0 ? <P>None found.</P> : <ul style={{ margin: 0, paddingLeft: 18 }}>{ev.map((e) => <li key={e.id}><span>{e.name}</span> <span style={small}>{`· ${when(e.ts)} · forecast ${e.forecast || '—'} · prior ${e.prior || '—'}`}</span></li>)}</ul>}
-              <p style={small}>Events come from ForexFactory (unofficial). Only about the last week is available, without the actual released values.</p>
+              <p style={small}>Events come from ForexFactory (unofficial). Only about the last week is available; released values are in the calendar panel when known.</p>
             </>
           )}
         </>
