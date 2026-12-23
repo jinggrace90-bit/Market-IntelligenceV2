@@ -144,10 +144,10 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
           return (
             <button key={dow} onClick={() => setDay(dow)} aria-pressed={on} className="btn"
               style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, position: 'relative', minHeight: 60, padding: '6px 0', borderRadius: 8, background: on ? 'var(--line)' : 'transparent', border: `1px solid ${dow === todayIdx ? 'var(--line4)' : 'var(--line)'}`, color: 'var(--fg)' }}>
-              <span style={{ fontSize: 12, color: 'var(--soft)' }}>{DOW[dow]}</span>
+              <span style={{ fontSize: 12, color: dow === todayIdx ? 'var(--fg)' : 'var(--soft)', fontWeight: dow === todayIdx ? 600 : 400 }}>{dow === todayIdx ? 'Today' : DOW[dow]}</span>
               <span className="num" style={{ fontSize: 15, fontWeight: 500 }}>{dt.getDate()}</span>
               <span className="num" style={{ fontSize: 11, color: 'var(--muted)' }}>{n || '—'}</span>
-              <span className="sr-only">{` events, ${MONTHS[dt.getMonth()]}${dow === todayIdx ? ', today' : ''}`}</span>
+              <span className="sr-only">{` events, ${DOW[dow]} ${MONTHS[dt.getMonth()]}`}</span>
             </button>
           );
         })}
@@ -176,7 +176,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
             }
             const e = r.e, t = new Date(e.ts), tMin = t.getHours() * 60 + t.getMinutes();
             const past = t.getTime() <= now, diff = Math.round((t.getTime() - now) / 60000), soon = !past && diff <= 180;
-            const act = e.actual || (hasActual ? '—' : 'Not provided');
+            const act = e.actual || '—';
             const lit = AMBER, dim = '#3a4048';
             return (
               <div key={e.id} role="row" className="mi-evrow" style={{ display: 'grid', gridTemplateColumns: '64px minmax(0,1fr) 58px 58px 58px', columnGap: 8, rowGap: 6, alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid #1d2126', opacity: past && !e.actual ? 0.82 : 1 }}>
@@ -188,7 +188,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
                     <span style={{ width: 3, height: 4, background: lit }} /><span style={{ width: 3, height: 7, background: e.impact >= 2 ? lit : dim }} /><span style={{ width: 3, height: 10, background: e.impact >= 3 ? lit : dim }} />
                   </span>
                 </span>
-                <span role="cell" className="num" style={{ textAlign: 'right', fontWeight: e.actual ? 500 : 400, fontSize: e.actual || hasActual ? undefined : 11, lineHeight: 1.3, color: e.actual ? 'var(--fg)' : 'var(--muted)' }}>{act}</span>
+                <span role="cell" className="num" style={{ textAlign: 'right', fontWeight: e.actual ? 500 : 400, color: e.actual ? 'var(--fg)' : 'var(--muted)' }}>{act}</span>
                 <span role="cell" className="num" style={{ textAlign: 'right', color: 'var(--soft)' }}>{e.forecast || '—'}</span>
                 <span role="cell" className="num" style={{ textAlign: 'right', color: 'var(--soft)' }}>{e.prior || '—'}</span>
               </div>
@@ -202,7 +202,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
           )}
       </div>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
-        {events[0]?.source ?? 'Economic calendar'} · times in {tzLabel} · Fcst = forecast, Prior = previous reading{hasActual ? '' : ' · this source does not provide actual results'}
+        {events.length ? 'ForexFactory (unofficial mirror)' : 'Economic calendar'} · times in {tzLabel} · Fcst = forecast, Prior = previous reading · {hasActual ? 'Actual from MQL5 (unofficial), can appear hours after the release; — = not available' : 'actual results are not available right now'}
       </p>
     </>
   );
