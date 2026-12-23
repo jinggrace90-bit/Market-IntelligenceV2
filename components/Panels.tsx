@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AMBER, colorOf, dirMark, DOWN, fmt, hhmm, inMin, pctStr, UP } from '@/lib/format';
 import { useSymbolSearch } from './useSymbolSearch';
 import { displaySymbol, GROUPS } from '@/lib/instruments';
+import { isOfficialActual } from '@/lib/blsActuals';
 import { balanced, isOfficial, NEWS_SOURCES } from '@/lib/newsSources';
 import { matchMacro, matchSymbol } from '@/lib/newsMatch';
 import type { AccountState, EarningsEvent, EconEvent, Inst, NewsItem, Quote } from '@/lib/types';
@@ -182,7 +183,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
             return (
               <div key={e.id} role="row" className="mi-evrow" style={{ display: 'grid', gridTemplateColumns: '64px minmax(0,1fr) 58px 58px 58px', columnGap: 8, rowGap: 6, alignItems: 'center', padding: '10px 16px', borderBottom: '1px solid #1d2126', opacity: past && !e.actual ? 0.82 : 1 }}>
                 <span role="cell" className="num mi-evtime" style={{ gridRow: '1 / 3', alignSelf: 'start', color: 'var(--soft)' }}>{hhmm(tMin)}{soon && <span style={{ display: 'block', fontSize: 11, color: AMBER, whiteSpace: 'nowrap' }}>{inMin(diff)}</span>}</span>
-                <span role="cell" className="mi-evname" title={e.name} style={{ gridColumn: '2 / 6', fontSize: 14, lineHeight: 1.35 }}>{e.name}</span>
+                <span role="cell" className="mi-evname" title={e.name} style={{ gridColumn: '2 / 6', fontSize: 14, lineHeight: 1.35 }}><span>{e.name}</span>{isOfficialActual(e) && <> <span title="Result from the US Bureau of Labor Statistics" style={{ fontSize: 11, border: '1px solid var(--line4)', borderRadius: 4, padding: '0 4px', whiteSpace: 'nowrap' }}>Official</span></>}</span>
                 <span role="cell" className="mi-evmeta" style={{ gridColumn: 2, display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                   <span className="num" style={{ fontSize: 11, border: '1px solid var(--line4)', borderRadius: 4, padding: '0 4px', flexShrink: 0 }}>{e.country}</span>
                   <span role="img" aria-label={['Low', 'Medium', 'High'][e.impact - 1] + ' impact'} style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 10, flexShrink: 0 }}>
@@ -203,7 +204,7 @@ export function CalendarPanel({ events }: { events: EconEvent[] }) {
           )}
       </div>
       <p style={{ margin: 0, padding: '10px 16px', fontSize: 12, color: 'var(--muted)', borderTop: '1px solid var(--line)' }}>
-        {events.length ? 'ForexFactory (unofficial mirror)' : 'Economic calendar'} · times in {tzLabel} · Fcst = forecast, Prior = previous reading · {hasActual ? 'Actual from MQL5 (unofficial), can appear hours after the release; — = not available' : 'actual results are not available right now'}
+        {events.length ? 'ForexFactory (unofficial mirror)' : 'Economic calendar'} · times in {tzLabel} · Fcst = forecast, Prior = previous reading · {hasActual ? 'Actual from MQL5 (unofficial), or from the US Bureau of Labor Statistics where marked Official; can appear hours after the release; — = not available' : 'actual results are not available right now'}
       </p>
     </>
   );
