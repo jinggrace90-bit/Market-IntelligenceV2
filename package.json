@@ -17,7 +17,7 @@
     "@supabase/supabase-js": "^2.117.3",
     "@vercel/analytics": "^2.0.1",
     "fast-xml-parser": "^5.11.2",
-    "next": "^16.4.0",
+    "next": "^16.4.5",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "yahoo-finance2": "^4.0.3"
