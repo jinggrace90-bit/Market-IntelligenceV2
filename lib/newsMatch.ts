@@ -30,10 +30,14 @@ const RULES: Record<string, RegExp[]> = {
   XLV: [/\bdrugmakers?\b/i, /\bhealth ?care stocks?\b/i, /\bFDA\b/],
   XLRE: [/\breal estate stocks?\b/i, /\bREITs?\b/], XLU: [/\butilit(?:y|ies) stocks?\b/i],
 };
+/** In the Fed's own releases its name is only the sender, so those are matched by what they are about. */
+const FED_NAME = /\bFederal Reserve(?: Board| System| Bank)?\b/gi;
+const FED_TOPICS = [/\bFederal Open Market Committee\b/i, /\bmonetary policy\b/i, /\bdiscount rate\b/i, /\beconomic (?:outlook|projections)\b/i];
 const NOT_CRUDE = /\b(?:olive|palm|soybean|cooking|sunflower|essential) oil\b/gi;
 
 const MACRO = [
   /\bFed\b/, /\bFederal Reserve\b/i, /\bFOMC\b/, /\bcentral banks?\b/i, /\bECB\b(?!.{0,30}\bapprov)/, /\b(?:BOE|BoE|BOJ|BoJ|PBOC|RBA|SNB)\b/, /\bRiksbank\b/, /\bBank of (?:England|Japan|Canada|Korea)\b/,
+  /\bmonetary policy\b/i, /\bFederal Open Market Committee\b/i, /\bdiscount rate\b/i,
   /\binflation\b/i, /\b(?:CPI|PPI|PCE|GDP|PMI)\b/, /\bpayrolls\b/i, /\b(?:un)?employment\b/i, /\bjobless\b/i, /\bjobs report\b/i,
   /\b(?:interest )?rate (?:hikes?|cuts?|rises?|decisions?)\b/i, /\binterest rates?\b/i, /\braises? rates\b/i, /\bcuts? rates\b/i, /\btariffs?\b/i, /\brecession\b/i, /\bretail sales\b/i, /\beconom(?:y|ies|ic|ists?)\b/i,
   /\b(?:government|UK|US) borrowing\b/i, /\bbudget deficit\b/i, /\bTreasury yields?\b/i, /\bbond yields?\b/i, /\btrade deficit\b/i,
@@ -73,9 +77,11 @@ function rulesFor(inst: Inst): RegExp[] {
   return out;
 }
 
-function find(n: NewsItem, rules: RegExp[]): string | null {
+function find(n: NewsItem, base: RegExp[]): string | null {
+  const own = n.source === 'Federal Reserve';
+  const rules = own && base.includes(FED[0]) ? [...base, ...FED_TOPICS] : base;
   for (const [text, where] of [[n.title, 'headline'], [n.summary ?? '', 'summary']] as const) {
-    const t = text.replace(NOT_CRUDE, ' ');
+    const t = (own ? text.replace(FED_NAME, ' ') : text).replace(NOT_CRUDE, ' ');
     for (const r of rules) { const m = t.match(r); if (m) return `“${m[0].replace(/^[($]/, '')}” in the ${where}`; }
   }
   return null;

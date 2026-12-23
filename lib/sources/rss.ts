@@ -9,13 +9,22 @@ export interface RssItem {
   published_at: string;
 }
 
+// `source` must be listed in lib/newsSources.ts, or the page does not show it.
+// Not used: BLS (US Bureau of Labor Statistics) — its site refuses automated readers.
 const FEEDS: { source: string; url: string }[] = [
+  { source: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/press_all.xml' },
+  { source: 'Federal Reserve', url: 'https://www.federalreserve.gov/feeds/speeches.xml' },
+  { source: 'ECB', url: 'https://www.ecb.europa.eu/rss/press.html' },
   { source: 'CNBC', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },
   { source: 'CNBC', url: 'https://www.cnbc.com/id/10000664/device/rss/rss.html' },
   { source: 'Investing.com', url: 'https://www.investing.com/rss/news.rss' },
   { source: 'MarketWatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories' },
   { source: 'FT', url: 'https://www.ft.com/markets?format=rss' },
 ];
+
+/** Fed notices about single banks or former employees: frequent, and not market news. */
+const SKIP = /federalreserve\.gov\/newsevents\/pressreleases\/enforcement/;
+const PER_SOURCE = 40, MAX_AGE = 45 * 86400000; // rows older than 60 days are deleted daily, so do not keep re-adding them
 
 const parser = new XMLParser({ ignoreAttributes: false, processEntities: true, htmlEntities: true });
 
@@ -46,11 +55,12 @@ async function readFeed(feed: { source: string; url: string }): Promise<RssItem[
     const items: any[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
     const out: RssItem[] = [];
     for (const it of items) {
-      const url = text(it.link).trim() || text(it.guid).trim();
+      const url = (text(it.link).trim() || text(it.guid).trim()).replace(/([^:/])\/{2,}/g, '$1/'); // the ECB feed writes "europa.eu//press"
       const title = clean(text(it.title));
       const d = new Date(text(it.pubDate));
-      if (!url.startsWith('http') || !title || Number.isNaN(d.getTime())) continue;
-      const summary = clean(text(it.description)).slice(0, 400) || null;
+      if (!url.startsWith('http') || !title || Number.isNaN(d.getTime()) || SKIP.test(url)) continue;
+      const about = clean(text(it.description)).slice(0, 400);
+      const summary = about && about !== title ? about : null; // Fed press releases repeat the title
       out.push({ url, title, summary, source: feed.source, published_at: d.toISOString() });
     }
     return out;
@@ -59,14 +69,18 @@ async function readFeed(feed: { source: string; url: string }): Promise<RssItem[
   }
 }
 
+/** The latest stories of every feed, limited per source so that slow official sources are never crowded out. */
 export async function fetchAllNews(): Promise<RssItem[]> {
   const lists = await Promise.all(FEEDS.map(readFeed));
   const seen = new Set<string>();
   const all: RssItem[] = [];
-  for (const it of lists.flat()) {
-    if (seen.has(it.url)) continue;
+  const now = Date.now(), count: Record<string, number> = {};
+  for (const it of lists.flat().sort((a, b) => b.published_at.localeCompare(a.published_at))) {
+    const age = now - Date.parse(it.published_at);
+    if (seen.has(it.url) || age > MAX_AGE || age < -3600000 || (count[it.source] ?? 0) >= PER_SOURCE) continue;
+    count[it.source] = (count[it.source] ?? 0) + 1;
     seen.add(it.url);
     all.push(it);
   }
-  return all.sort((a, b) => b.published_at.localeCompare(a.published_at));
+  return all;
 }
