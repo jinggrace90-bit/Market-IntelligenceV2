@@ -65,13 +65,19 @@ export const STOCK_SECTOR: Record<string, string> = {
   NEE: 'XLU', DUK: 'XLU', SO: 'XLU',
 };
 
-export const ALL_STATIC: Inst[] = [...BASE, ...HELPERS];
+// The two bond ETFs behind the "Credit spreads" guide. Kept out of HELPERS, which /api/sectors downloads in full.
+const CREDIT: Inst[] = [
+  { id: 'HYG', y: 'HYG', short: 'HYG', name: 'iShares High Yield Corporate Bond ETF', exch: 'NYSE Arca', kind: 'Bond ETF', group: 'ETFs', dp: 2, unit: 'USD', sess: 'us', driver: 'Credit spreads, Treasury yields' },
+  { id: 'IEI', y: 'IEI', short: 'IEI', name: 'iShares 3-7 Year Treasury Bond ETF', exch: 'NASDAQ', kind: 'Bond ETF', group: 'ETFs', dp: 2, unit: 'USD', sess: 'us', driver: 'Treasury yields' },
+];
+
+export const ALL_STATIC: Inst[] = [...BASE, ...HELPERS, ...CREDIT];
 
 export function findInst(id: string): Inst | undefined {
   return ALL_STATIC.find((x) => x.id === id);
 }
 
-/** Symbols fetched on every quote poll: the 15 defaults + 14 helper ETFs = 29 (ARCHITECTURE §2). */
+/** Symbols fetched on every quote poll: the 15 defaults + 14 helper ETFs + 2 bond ETFs = 31 (ARCHITECTURE §2, §9). */
 export const CORE_SYMBOLS = ALL_STATIC.map((x) => x.id);
 
 /** Map an internal id (or a raw Yahoo symbol) to a Yahoo symbol. */

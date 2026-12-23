@@ -48,6 +48,15 @@ export function eventsIn(events: EconEvent[], from: number, to: number, max = 4)
     .slice(0, max);
 }
 
+/** Upcoming US releases and Fed events that often change what traders expect from the next Fed meeting. */
+const RATE_EVENT = /\b(?:FOMC|Fed|Federal Funds|CPI|PCE|PPI|Non-Farm|Unemployment Rate|Average Hourly Earnings|Employment Change|Retail Sales|GDP)\b/i;
+export function rateEventsAhead(events: EconEvent[], now: number, max = 4): EconEvent[] {
+  return events
+    .filter((e) => e.country === 'US' && e.impact >= 2 && Date.parse(e.ts) > now && RATE_EVENT.test(e.name))
+    .sort((x, z) => x.ts.localeCompare(z.ts))
+    .slice(0, max);
+}
+
 /* ---------- observations: kept in this browser only ---------- */
 export type Verdict = 'held' | 'failed' | 'unclear';
 export interface Note {

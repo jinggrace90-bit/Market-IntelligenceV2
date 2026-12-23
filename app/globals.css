@@ -63,6 +63,9 @@ input::placeholder { color: #8b929c; }
 .mi-learnbtn { min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border: none; border-radius: 8px; background: #e8e3d6; color: var(--bg); font-size: 14px; font-weight: 600; }
 .mi-learnbtn:hover { background: #fff; }
 .mi-learn { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.mi-guides { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 20px; }
+.mi-guides button { height: 32px; padding: 0 12px; border: 1px solid var(--line4); border-radius: 22px; background: none; color: var(--fg); font-size: 13px; }
+.mi-guides button[aria-pressed='true'] { background: #e8e3d6; border-color: #e8e3d6; color: var(--bg); }
 .mi-learn > * + * { border-top: 1px solid var(--line3); }
 @media (prefers-reduced-motion: reduce) { .mi-learnbox { animation: none; } }
 /* Desktop: fixed page. Below 820px of room (a wide side panel is open) the main column scrolls instead. */
