@@ -156,7 +156,7 @@ input::placeholder { color: #8b929c; }
   .mi button, .mi a.btn, .mi input:not([type='checkbox']), .mi summary { min-height: 44px; }
   .mi-internals button, .mi label:has(input[type='checkbox']) { min-height: 44px !important; } /* these set a smaller min-height inline */
   .mi button, .mi a.btn { min-width: 44px; }
-  .mi input, .mi textarea { font-size: 16px !important; } /* below 16px iOS zooms the page on focus */
+  .mi input, .mi textarea, .mi select { font-size: 16px !important; } /* below 16px iOS zooms the page on focus */
   .mi .mi-ranges button { min-width: 40px; } /* eight ranges must fit one row at 360px */
 }
 .mi-raildot { position: absolute; top: 8px; right: 8px; }

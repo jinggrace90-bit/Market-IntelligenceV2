@@ -635,7 +635,7 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
           </div>
         </footer>
         </div>
-        {mounted && <Learn open={learnOpen} onClose={closeLearn} inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={pick} />}
+        {mounted && <Learn open={learnOpen} onClose={closeLearn} inst={inst} range={range} chart={chart.data} quotes={quotes} events={initial.events} onPick={viewSymbol} />}
         </div>
       </div>
 

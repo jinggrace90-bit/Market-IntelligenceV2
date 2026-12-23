@@ -2,12 +2,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fmt, pctStr, signed, when } from '@/lib/format';
 import { displaySymbol } from '@/lib/instruments';
-import { bp, commonWindow, dayKey, eventsIn, movesAfter, NOTES_KEY, rateEventsAhead, readNotes, regularHours, updateNotes, type Note, type Verdict } from '@/lib/learn';
+import { bp, commonWindow, dayKey, eventsIn, movesAfter, rateEventsAhead, regularHours } from '@/lib/learn';
+import { isDay, noteStore, type Note, type Verdict } from '@/lib/notebook';
 import type { RangeId } from '@/lib/ranges';
 import type { ChartResponse, EconEvent, Inst, Quote } from '@/lib/types';
+import { arrow, box, button, dateField, field, Label, loadChart, localDay, newId, NOT_SAVED, Out, plusDays, primary, Row, small, useList, VERDICT } from './learnUi';
+import Notebook from './Notebook';
+import Views from './Views';
 
 /**
- * "Read this chart" (three guides, each on the chart it explains) plus "My observations" (every symbol).
+ * "Read this chart" (three guides, each on the chart it explains) plus the notebook (every symbol).
  * English only, like the rest of the site. Text next to changing numbers sits in its own element so browser translation keeps working.
  */
 const LESSON = 'US10Y', PEER = 'NDX'; // NDX here is the Nasdaq Composite (^IXIC)
@@ -17,22 +21,6 @@ const GUIDES: Record<string, Guide> = {
   HYG: { id: 'HYG', label: 'Credit spreads', name: 'HYG (high-yield bonds)', bp: false, peer: 'IEI', peerName: 'IEI (3-7 year Treasuries)', peerBp: false, sample: 'Over the next five trading days, will HYG do better than IEI by more than 0.3 points?' },
   US13W: { id: 'US13W', label: 'Fed meeting odds', name: '13-week yield', bp: true, peer: LESSON, peerName: '10-year yield', peerBp: true, sample: 'On the day of the next US inflation report, will the 13-week yield move by more than 5 bp?' },
 };
-const box = { display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, padding: '18px 20px' } as const;
-const small = { margin: 0, fontSize: 12, lineHeight: 1.6, color: 'var(--muted)' } as const;
-const field = { width: '100%', minHeight: 44, padding: '9px 12px', background: 'var(--bg)', border: '1px solid var(--line4)', borderRadius: 8, color: 'var(--fg)', fontSize: 14, fontFamily: 'inherit', lineHeight: 1.5, resize: 'vertical' } as const;
-const button = { minHeight: 44, padding: '0 14px', borderRadius: 8, border: '1px solid var(--line4)', background: 'transparent', color: 'var(--fg)', fontSize: 13 } as const;
-const primary = { ...button, border: 'none', background: 'var(--fg)', color: 'var(--bg)', fontWeight: 600 } as const;
-
-const arrow = (v: number) => (v > 1e-6 ? '↑' : v < -1e-6 ? '↓' : '→');
-const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return localDay(d); };
-
-async function loadChart(symbol: string, range: string, signal: AbortSignal): Promise<ChartResponse> {
-  const r = await fetch(`/api/chart?symbol=${encodeURIComponent(symbol)}&range=${range}`, { signal });
-  if (!r.ok) throw new Error(String(r.status));
-  return r.json();
-}
-
 interface Props {
   inst: Inst;
   range: RangeId;
@@ -44,7 +32,13 @@ interface Props {
 
 export default function Learn({ open, onClose, ...p }: Props & { open: boolean; onClose: () => void }) {
   const body = useRef<HTMLDivElement>(null);
-  useEffect(() => { body.current?.scrollTo(0, 0); }, [p.inst.id]);
+  const toNotebook = useRef(false); // a symbol opened from the notebook stays at the notebook instead of the top of its guide
+  useEffect(() => {
+    const el = body.current, nb = document.getElementById('mi-notebook');
+    if (el) el.scrollTop = toNotebook.current && nb ? nb.offsetTop - el.offsetTop : 0;
+    toNotebook.current = false;
+  }, [p.inst.id]);
+  const fromNotebook = (id: string) => { toNotebook.current = true; p.onPick(id); };
   // Closed = hidden, not removed, so half-written observations are kept.
   return (
     <section id="mi-learnbox" aria-labelledby="mi-learn-h" className="mi-learnbox" hidden={!open}>
@@ -64,7 +58,7 @@ export default function Learn({ open, onClose, ...p }: Props & { open: boolean; 
             <p style={{ margin: 0, fontSize: 14, lineHeight: 1.7, color: 'var(--soft)' }}>There is no guide for this symbol yet. Choose one above to switch to its chart, or record your observations here.</p>
           </div>
         )}
-        <Notes {...p} />
+        <Notebook observations={<Notes {...p} onPick={fromNotebook} />} views={<Views inst={p.inst} quotes={p.quotes} onPick={fromNotebook} />} />
       </div>
     </section>
   );
@@ -76,7 +70,6 @@ function Item({ title, children }: { title: string; children: React.ReactNode })
 }
 const P = ({ children }: { children: React.ReactNode }) => <p style={{ margin: 0 }}>{children}</p>;
 const strong = { color: 'var(--fg)', fontWeight: 600 } as const;
-const Out = ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}<span className="sr-only"> (opens in a new tab)</span> <span aria-hidden="true">↗</span></a>;
 const N = ({ children }: { children: React.ReactNode }) => <span className="num" translate="no" style={{ color: 'var(--fg)' }}>{children}</span>;
 
 function Lesson({ range, chart, quotes, events }: Props) {
@@ -244,19 +237,10 @@ function Evidence({ g, range, chart, quotes, events }: Pick<Props, 'range' | 'ch
 /* ------------------------------------------------------------------ observations */
 interface Draft { fact: string; view: string; question: string; unclear: boolean; reviewOn: string }
 
-function Label({ text, hint, children }: { text: string; hint?: string; children: React.ReactNode }) {
-  return <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}><span>{text}{hint && <span style={{ color: 'var(--muted)' }}> {hint}</span>}</span>{children}</label>;
-}
-
 function Notes({ inst, range, quotes, onPick }: Props) {
-  const [notes, setNotes] = useState<Note[] | null>(() => readNotes());
+  const notes = useList(noteStore);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}); // per symbol, so switching charts keeps what was typed
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
-  useEffect(() => {
-    const f = (e: StorageEvent) => { if (e.key === NOTES_KEY || e.key === null) setNotes(readNotes()); };
-    window.addEventListener('storage', f);
-    return () => window.removeEventListener('storage', f);
-  }, []);
   useEffect(() => setMsg(null), [inst.id]);
 
   const d: Draft = drafts[inst.id] ?? { fact: '', view: '', question: '', unclear: false, reviewOn: plusDays(7) };
@@ -265,37 +249,25 @@ function Notes({ inst, range, quotes, onPick }: Props) {
   const q = quotes[inst.id];
 
   const change = (fn: (n: Note[]) => Note[], done: string): boolean => {
-    const next = updateNotes(fn);
-    if (next) setNotes(next);
-    setMsg(next ? { text: done, bad: false } : { text: 'Not saved: this browser’s storage is blocked or full. Copy your text before leaving.', bad: true });
-    return !!next;
+    const ok = noteStore.update(fn);
+    setMsg(ok ? { text: done, bad: false } : { text: NOT_SAVED, bad: true });
+    return ok;
   };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     if (!d.fact.trim() || (!d.view.trim() && !d.unclear)) { setMsg({ text: 'Write the news fact, then either your interpretation or tick “Not enough evidence”.', bad: true }); return; }
     const n: Note = {
-      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, createdAt: new Date().toISOString(), day: dayKey(Date.now(), null), sym: inst.id, range,
+      id: newId(), createdAt: new Date().toISOString(), day: dayKey(Date.now(), null), sym: inst.id, range,
       price: q?.price ?? null, priceAsOf: q?.asOf ?? null, source: q?.source ?? null,
-      fact: d.fact.trim(), view: d.view.trim(), question: d.question.trim(), unclear: d.unclear, reviewOn: d.reviewOn || plusDays(7),
+      fact: d.fact.trim(), view: d.view.trim(), question: d.question.trim(), unclear: d.unclear, reviewOn: isDay(d.reviewOn) ? d.reviewOn : plusDays(7),
     };
     if (change((a) => [n, ...a], 'Saved in this browser.')) setDrafts(({ [inst.id]: _saved, ...rest }) => rest);
   };
-  const exportAll = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = `market-observations-${today}.json`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-
-  if (!notes) return <div style={box}><h3 style={{ margin: 0, fontSize: 14 }}>My observations</h3><p role="alert" style={{ ...small, color: 'var(--amber)' }}>The observations saved in this browser could not be read. Recording is paused so nothing gets overwritten.</p></div>;
+  if (!notes) return <div style={box}><p role="alert" style={{ ...small, color: 'var(--amber)' }}>The observations saved in this browser could not be read. Recording is paused so nothing gets overwritten.</p></div>;
   const mine = notes.filter((n) => n.sym === inst.id);
   const dueElsewhere = [...new Set(notes.filter((n) => n.sym !== inst.id && !n.review && n.reviewOn <= today).map((n) => n.sym))];
   return (
     <div style={box}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 12px', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>My observations</h3>
-        {notes.length > 0 && <button onClick={exportAll} className="btn" style={button}>{`Export all (${notes.length})`}</button>}
-      </div>
       {dueElsewhere.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 13, color: 'var(--amber)' }}><span>Ready to review:</span>{dueElsewhere.map((s) => <button key={s} onClick={() => onPick(s)} className="btn num" style={button}>{displaySymbol(s)}</button>)}</div>}
       <details>
         <summary className="btn" style={{ fontSize: 13, lineHeight: '32px' }}>A 10-minute daily exercise</summary>
@@ -312,23 +284,20 @@ function Notes({ inst, range, quotes, onPick }: Props) {
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, minHeight: 32 }}><input type="checkbox" checked={d.unclear} onChange={(e) => set({ unclear: e.target.checked })} style={{ width: 18, height: 18 }} />Not enough evidence for a conclusion</label>
         <Label text="Question to check" hint="Optional"><textarea rows={2} maxLength={500} value={d.question} onChange={(e) => set({ question: e.target.value })} style={field} /></Label>
         {GUIDES[inst.id] && !d.question && <button type="button" onClick={() => set({ question: GUIDES[inst.id].sample })} className="btn" style={{ ...button, alignSelf: 'flex-start' }}>Use the sample question</button>}
-        <Label text="Review date"><input type="date" min={today} value={d.reviewOn} onChange={(e) => set({ reviewOn: e.target.value })} style={{ ...field, colorScheme: 'dark', maxWidth: 200 }} /></Label>
+        <Label text="Review date"><input type="date" min={today} value={d.reviewOn} onChange={(e) => set({ reviewOn: e.target.value })} style={dateField} /></Label>
         <button type="submit" className="btn" style={primary}>Save observation</button>
-        <p role="status" style={{ ...small, color: msg?.bad ? 'var(--amber)' : 'var(--muted)' }}>{msg?.text ?? 'Saved only in this browser, not in your account. Clearing browser data deletes it, so export now and then.'}</p>
+        <p role="status" style={{ ...small, color: msg?.bad ? 'var(--amber)' : 'var(--muted)' }}>{msg?.text}</p>
       </form>
       {mine.length > 0 && <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{mine.map((n) => <NoteItem key={n.id} n={n} dp={inst.dp} unit={inst.unit} due={!n.review && n.reviewOn <= today} change={change} />)}</ul>}
     </div>
   );
 }
 
-const VERDICT: Record<Verdict, string> = { held: 'Held up', failed: 'Did not hold up', unclear: 'Not enough evidence' };
-
 function NoteItem({ n, dp, unit, due, change }: { n: Note; dp: number; unit: string; due: boolean; change: (fn: (n: Note[]) => Note[], done: string) => boolean }) {
   const [mode, setMode] = useState<'view' | 'review' | 'delete'>('view');
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [counter, setCounter] = useState('');
   const [fix, setFix] = useState('');
-  const row = (k: string, v: string) => v && <p style={{ margin: 0, overflowWrap: 'anywhere' }}><span style={{ color: 'var(--muted)' }}>{k}: </span><span>{v}</span></p>;
   const save = () => {
     if (!verdict) return;
     const review = { at: new Date().toISOString(), verdict, counter: counter.trim(), fix: fix.trim() };
@@ -337,9 +306,9 @@ function NoteItem({ n, dp, unit, due, change }: { n: Note; dp: number; unit: str
   return (
     <li style={{ padding: '14px 0', borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, lineHeight: 1.6 }}>
       <p style={small}>{when(n.createdAt)} · {n.range}{n.price != null && n.priceAsOf && <span>{` · ${fmt(n.price, dp)}${unit === '%' ? '%' : ''} at the time (${n.source}, quote time ${when(n.priceAsOf)})`}</span>}</p>
-      {row('Fact', n.fact)}{row('Interpretation', n.view)}{n.unclear && <p style={{ margin: 0, color: 'var(--soft)' }}>Marked as not enough evidence</p>}{row('Question', n.question)}
+      <Row k="Fact" v={n.fact} /><Row k="Interpretation" v={n.view} />{n.unclear && <p style={{ margin: 0, color: 'var(--soft)' }}>Marked as not enough evidence</p>}<Row k="Question" v={n.question} />
       <p style={{ margin: 0, color: due ? 'var(--amber)' : 'var(--muted)' }}>{n.review ? `Reviewed: ${VERDICT[n.review.verdict]}` : due ? `Ready to review (${n.reviewOn})` : `Review on ${n.reviewOn}`}</p>
-      {n.review && <>{row('Counterexample', n.review.counter)}{row('Correction', n.review.fix)}</>}
+      {n.review && <><Row k="Counterexample" v={n.review.counter} /><Row k="Correction" v={n.review.fix} /></>}
       {mode === 'review' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 14, background: 'var(--bg)', borderRadius: 8 }}>
           {n.sym === LESSON && <DailyCheck day={n.day} />}
