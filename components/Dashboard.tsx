@@ -645,8 +645,8 @@ export default function Dashboard({ initial }: { initial: InitialData }) {
           <button className="mi-scrim" onClick={() => setPanel(null)} aria-label="Close panel" tabIndex={-1} />
           <aside className="mi-panel" aria-labelledby="mi-panel-h" style={{ ['--mi-pw' as string]: pw + 'px' }}>
             <div className="mi-split" role="separator" aria-orientation="vertical" aria-label="Resize panel" aria-valuenow={pw} aria-valuemin={PW_MIN} aria-valuemax={panelMax} aria-keyshortcuts="ArrowLeft ArrowRight Home End"
-              tabIndex={0} data-drag={dragging} title="Drag to resize · double-click to reset" onPointerDown={splitDown} onPointerMove={splitMove} onPointerUp={splitUp} onPointerCancel={splitUp} onKeyDown={splitKey} onDoubleClick={() => setPanelW(PW_DEFAULT, true)}>
-              <span className="mi-grip" />
+              tabIndex={0} data-drag={dragging} onPointerDown={splitDown} onPointerMove={splitMove} onPointerUp={splitUp} onPointerCancel={splitUp} onKeyDown={splitKey} onDoubleClick={() => setPanelW(PW_DEFAULT, true)}>
+              <span className="mi-grip" title="Drag to resize · double-click to reset" />
             </div>
             <div style={{ height: 60, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 10px 0 20px', borderBottom: '1px solid var(--line)' }}>
               <h2 id="mi-panel-h" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{PANELS.find((p) => p.id === panel)!.label}</h2>

@@ -243,6 +243,6 @@ from cron.job_run_details order by start_time desc limit 10;
 | 顶部出现琥珀色 "Stale" | Yahoo 限流，显示的是数据库里最后一次的值，属正常降级 |
 | `npm run seed` 返回 401 | `CRON_SECRET` 与服务器上的不一致 |
 | 新闻有但没有 AI 标签 | `GROQ_API_KEY` 没配，或额度用完 |
-| 日历没有 "Actual" 实际值 | 当前日历源（ForexFactory 镜像）只提供预测和前值，页面底部已标注 |
+| 日历某些事件没有 "Actual" 实际值 | 实际值来自 MQL5 公开页面，只有国家、时间、名称、单位都对得上才显示；对不上或讲话类事件显示 `—`。若全部为空，手动调用 `/api/cron/calendar`，看返回的 `actuals` 字段 |
 | Vercel 部署失败 | 打开该次部署的 **Build Logs**，把报错发给我 |
 | 密钥不小心提交了 | 立刻去对应网站**作废并重新生成**密钥，再清理 git 历史 |

@@ -210,16 +210,39 @@ export async function getSentiment(): Promise<Record<string, SentimentRow>> {
 }
 
 // ---------- economic events ----------
-export async function upsertEvents(rows: EconEvent[]): Promise<void> {
-  if (!rows.length) return;
+/**
+ * Saves a full calendar feed. An event's id contains its time, so when the source moves an event the old
+ * row would stay next to the new one: rows inside the feed's own time span that it no longer lists are removed.
+ * A released value already saved is kept when this run did not get one.
+ */
+export async function replaceEvents(rows: EconEvent[]): Promise<{ removed: number }> {
+  if (!rows.length) return { removed: 0 };
+  const ids = new Set(rows.map((r) => r.id));
+  const times = rows.map((r) => Date.parse(r.ts));
+  const from = Math.min(...times), to = Math.max(...times);
+  const keep = (saved: Map<string, EconEvent>) => rows.map((r) => {
+    const old = saved.get(r.id);
+    return !r.actual && old?.actual ? { ...r, actual: old.actual, source: old.source } : r;
+  });
   const db = supabase();
   if (db) {
-    must(await db.from('econ_events').upsert(rows), 'events upsert');
-    return;
+    const { data } = must(await db.from('econ_events').select('*').gte('ts', new Date(from).toISOString()).lte('ts', new Date(to).toISOString()), 'events read');
+    const saved = new Map(((data ?? []) as EconEvent[]).map((e) => [e.id, e]));
+    must(await db.from('econ_events').upsert(keep(saved)), 'events upsert');
+    const stale = [...saved.keys()].filter((id) => !ids.has(id));
+    for (let i = 0; i < stale.length; i += 100) must(await db.from('econ_events').delete().in('id', stale.slice(i, i + 100)), 'events cleanup');
+    return { removed: stale.length };
   }
   const f = readFile();
-  for (const r of rows) f.events[r.id] = r;
+  const next = keep(new Map(Object.entries(f.events)));
+  let removed = 0;
+  for (const e of Object.values(f.events)) {
+    const t = Date.parse(e.ts);
+    if (t >= from && t <= to && !ids.has(e.id)) { delete f.events[e.id]; removed++; }
+  }
+  for (const r of next) f.events[r.id] = r;
   writeFile(f);
+  return { removed };
 }
 
 export async function getEvents(fromIso: string, toIso: string): Promise<EconEvent[]> {
