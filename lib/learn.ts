@@ -1,6 +1,6 @@
 import type { ChartPoint, EconEvent } from './types';
 
-/** Pure calculations and storage for the "read this chart" section. No network, no database. */
+/** Pure calculations for the "read this chart" section. */
 
 export function dayKey(ts: number, tz: string | null): string {
   try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz ?? 'America/New_York' }).format(ts); } catch { return new Date(ts).toISOString().slice(0, 10); }
@@ -46,6 +46,14 @@ export function movesAfter(y: Series, idx: Series, afterDay: string, today: stri
   return out;
 }
 
+/** Closes around a dated claim: the last one before it was published, and the last finished one up to the check date. */
+export function moveBetween(s: Series, published: string, until: string, today: string): { from: string; to: string; start: number; end: number } | null {
+  const days = [...new Map(s.points.map((p) => [dayKey(p[0], s.tz), p[1]]))].sort((a, b) => a[0].localeCompare(b[0]));
+  const start = days.filter(([d]) => d < published).pop(); // the claim may have come out before or after that day's close
+  const end = days.filter(([d]) => d <= until && d < today).pop();
+  return start && end && end[0] > start[0] ? { from: start[0], to: end[0], start: start[1], end: end[1] } : null;
+}
+
 /** Released US events of medium or high importance inside a window, most important and latest first. */
 export function eventsIn(events: EconEvent[], from: number, to: number, max = 4): EconEvent[] {
   return events
@@ -62,39 +70,3 @@ export function rateEventsAhead(events: EconEvent[], now: number, max = 4): Econ
     .sort((x, z) => x.ts.localeCompare(z.ts))
     .slice(0, max);
 }
-
-/* ---------- observations: kept in this browser only ---------- */
-export type Verdict = 'held' | 'failed' | 'unclear';
-export interface Note {
-  id: string; createdAt: string; day: string; sym: string; range: string;
-  price: number | null; priceAsOf: string | null; source: string | null; // what the chart showed when it was written
-  fact: string; view: string; question: string; unclear: boolean; reviewOn: string;
-  review?: { at: string; verdict: Verdict; counter: string; fix: string };
-}
-const KEY = 'mi.notes.v1';
-const isNote = (n: unknown): n is Note => {
-  const x = n as Note;
-  return !!x && ['id', 'createdAt', 'day', 'sym', 'fact', 'view', 'question', 'reviewOn'].every((k) => typeof (x as unknown as Record<string, unknown>)[k] === 'string');
-};
-
-/** null = storage holds something we cannot read. Callers must then not write, or they would destroy it. */
-export function readNotes(): Note[] | null {
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    if (!raw) return [];
-    const v = JSON.parse(raw);
-    return Array.isArray(v) && v.every(isNote) ? v : null;
-  } catch { return null; }
-}
-
-/** Re-reads first, so another open tab's notes survive. Returns the new list, or null if nothing was saved. */
-export function updateNotes(fn: (n: Note[]) => Note[]): Note[] | null {
-  const cur = readNotes();
-  if (!cur) return null;
-  try {
-    const next = fn(cur);
-    window.localStorage.setItem(KEY, JSON.stringify(next));
-    return next;
-  } catch { return null; } // full or blocked storage
-}
-export const NOTES_KEY = KEY;
