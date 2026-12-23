@@ -1,3 +1,4 @@
+import { isOfficialActual } from './blsActuals';
 import { NEWS_SOURCES } from './newsSources';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -225,7 +226,7 @@ export async function getSentiment(): Promise<Record<string, SentimentRow>> {
 /**
  * Saves a full calendar feed. An event's id contains its time, so when the source moves an event the old
  * row would stay next to the new one: rows inside the feed's own time span that it no longer lists are removed.
- * A released value already saved is kept when this run did not get one.
+ * A released value already saved is kept when this run did not get one, and an official one is never replaced.
  */
 export async function replaceEvents(rows: EconEvent[]): Promise<{ removed: number }> {
   if (!rows.length) return { removed: 0 };
@@ -234,7 +235,7 @@ export async function replaceEvents(rows: EconEvent[]): Promise<{ removed: numbe
   const from = Math.min(...times), to = Math.max(...times);
   const keep = (saved: Map<string, EconEvent>) => rows.map((r) => {
     const old = saved.get(r.id);
-    return !r.actual && old?.actual ? { ...r, actual: old.actual, source: old.source } : r;
+    return old?.actual && (!r.actual || isOfficialActual(old)) ? { ...r, actual: old.actual, source: old.source } : r;
   });
   const db = supabase();
   if (db) {
@@ -255,6 +256,18 @@ export async function replaceEvents(rows: EconEvent[]): Promise<{ removed: numbe
   for (const r of next) f.events[r.id] = r;
   writeFile(f);
   return { removed };
+}
+
+/** Saves the released value of one event. */
+export async function setEventActual(e: EconEvent): Promise<void> {
+  const db = supabase();
+  if (db) {
+    must(await db.from('econ_events').update({ actual: e.actual, source: e.source }).eq('id', e.id), 'event result save');
+    return;
+  }
+  const f = readFile();
+  if (f.events[e.id]) Object.assign(f.events[e.id], { actual: e.actual, source: e.source });
+  writeFile(f);
 }
 
 export async function getEvents(fromIso: string, toIso: string): Promise<EconEvent[]> {
